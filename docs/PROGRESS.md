@@ -11,7 +11,7 @@
 
 - [x] 決定平台並寫入 `CLAUDE.md`：開發與執行都在同一台 Windows 11（PowerShell），只用本機 git
 - [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限
-- [ ] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
+- [x] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [ ] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
 - [ ] 寫出最小文字對話迴圈：輸入文字 → 呼叫模型 → 印出回覆
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
@@ -19,7 +19,8 @@
 
 ## 下一步
 
-從「建立 uv 專案與目錄骨架」開始。
+- 使用者：申請 Claude API 金鑰、設花費上限，把 `.env.example` 複製成 `.env` 並填入金鑰。
+- 程式：寫人設 prompt 初稿（`prompts/persona.md`），再做最小文字對話迴圈。`config.py` 的金鑰欄位目前允許為空，對話迴圈呼叫模型前要檢查，沒設定就明確報錯。
 
 ## 待決定
 
