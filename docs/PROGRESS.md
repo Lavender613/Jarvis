@@ -12,7 +12,7 @@
 - [x] 決定平台並寫入 `CLAUDE.md`：開發與執行都在同一台 Windows 11（PowerShell），只用本機 git
 - [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限
 - [x] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
-- [ ] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
+- [x] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
 - [ ] 寫出最小文字對話迴圈：輸入文字 → 呼叫模型 → 印出回覆
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
 - [ ] 列出 50 條常用指令，存成 `evals/commands.yaml`
@@ -20,12 +20,11 @@
 ## 下一步
 
 - 使用者：申請 Claude API 金鑰、設花費上限，把 `.env.example` 複製成 `.env` 並填入金鑰。
-- 程式：寫人設 prompt 初稿（`prompts/persona.md`），再做最小文字對話迴圈。`config.py` 的金鑰欄位目前允許為空，對話迴圈呼叫模型前要檢查，沒設定就明確報錯。
+- 程式：做最小文字對話迴圈，載入 `prompts/persona.md` 當 system prompt，並加測試確認人設檔能載入。`config.py` 的金鑰欄位目前允許為空，對話迴圈呼叫模型前要檢查，沒設定就明確報錯。實際對話後再依語氣微調人設。
 
 ## 待決定
 
-- 主要互動語言：中文為主、英文為主，還是兩者都要？
-- 聲音風格：英式管家男聲，還是自然的台灣中文？
+- 聲音風格（Phase 2 選 TTS 時決定）：英式管家男聲，還是自然的台灣中文？人設已定為「沉穩管家帶點冷幽默」、跟著使用者語言回答，可作為參考。
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？
 - 每月 API 預算上限。
 
