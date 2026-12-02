@@ -20,7 +20,7 @@
 ## 下一步
 
 - 使用者：想好 3–5 件實際想叫 JARVIS 做的電腦操作，當作小實驗的測試題其中至少一件帶風險（例如刪檔），用來測權限確認。
-- 程式：做小實驗（見上方待辦與 `decisions/003-claude-code-computer-operation.md`）。依結果決定 003 是否接受、前台是否接 API，再改寫 PLAN.md 標「調整中」的段落與 `persona.md` 的 shell 規則。
+- 程式：小實驗的骨架已完成：`brain/base.py` 介面、`brain/claude_code.py` 常駐實作、`python -m jarvis` 終端機打字對話。接下來用測試題實測、記錄數字，並測權限確認（見上方待辦與 `decisions/003-claude-code-computer-operation.md`）。依結果決定 003 是否接受、前台是否接 API，再改寫 PLAN.md 標「調整中」的段落與 `persona.md` 的 shell 規則。
 
 ## 待決定
 

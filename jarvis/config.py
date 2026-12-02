@@ -1,4 +1,5 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
     # 欄位名避開 pydantic 保留的 model_ 前綴，環境變數名稱維持 JARVIS_MODEL_*
     main_model: str = Field(default="claude-sonnet-5-5", validation_alias="JARVIS_MODEL_MAIN")
     fast_model: str = Field(default="claude-haiku-5-5", validation_alias="JARVIS_MODEL_FAST")
+
+    # 常駐 Claude Code 的工作資料夾；預設家目錄，避免讀到 jarvis repo 自己的 CLAUDE.md
+    claude_workdir: Path = Field(
+        default_factory=Path.home, validation_alias="JARVIS_CLAUDE_WORKDIR"
+    )
 
 
 @lru_cache
