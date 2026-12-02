@@ -13,13 +13,13 @@
 - [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限（暫緩：等小實驗決定前台是否接 API，見 003）
 - [x] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [x] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
-- [ ] 小實驗：從 Python 常駐一個 Claude Code（包在 `brain/base.py` 介面後），在終端機打字叫它做事；用 3–5 件實際任務記錄回應秒數、完成時間、是否先詢問、全域設定能否隔離（見 003）
+- [ ] 小實驗：從 Python 常駐一個 Claude Code（包在 `brain/base.py` 介面後），在終端機打字叫它做事；用 3–5 件實際任務記錄回應秒數、完成時間、是否先詢問、全域設定能否隔離；另外測權限確認能否轉到使用者面前，以及 auto mode 遇到有風險的任務（例如刪檔）怎麼處理（見 003）
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
 - [ ] 列出 50 條常用指令，存成 `evals/commands.yaml`
 
 ## 下一步
 
-- 使用者：想好 3–5 件實際想叫 JARVIS 做的電腦操作，當作小實驗的測試題。
+- 使用者：想好 3–5 件實際想叫 JARVIS 做的電腦操作，當作小實驗的測試題其中至少一件帶風險（例如刪檔），用來測權限確認。
 - 程式：做小實驗（見上方待辦與 `decisions/003-claude-code-computer-operation.md`）。依結果決定 003 是否接受、前台是否接 API，再改寫 PLAN.md 標「調整中」的段落與 `persona.md` 的 shell 規則。
 
 ## 待決定
