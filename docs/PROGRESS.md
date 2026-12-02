@@ -9,10 +9,9 @@
 
 ## 本階段待辦（Phase 0）
 
-- [ ] 決定執行平台（Mac / Windows / Linux）並寫入 `CLAUDE.md`
+- [x] 決定開發平台並寫入 `CLAUDE.md`：Windows 11 ＋ PowerShell，只用本機 git
 - [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限
-- [ ] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架
-- [ ] 設定 GitHub Actions CI（lint、型別檢查、測試）
+- [ ] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [ ] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
 - [ ] 寫出最小文字對話迴圈：輸入文字 → 呼叫模型 → 印出回覆
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
@@ -24,6 +23,7 @@
 
 ## 待決定
 
+- 執行平台是否也是這台 Windows 11？（目前只確定開發平台）
 - 主要互動語言：中文為主、英文為主，還是兩者都要？
 - 聲音風格：英式管家男聲，還是自然的台灣中文？
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？

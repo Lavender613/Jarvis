@@ -15,6 +15,12 @@
 - 改到架構、技術選型或資料格式時：新增一份 `docs/decisions/NNN-標題.md`（照 `000-template.md`），必要時同步更新 `PLAN.md`。
 - 收尾時執行 `/wrap-up`，或手動更新 `PROGRESS.md` 並 commit。
 
+## 開發環境
+
+- 平台：Windows 11，終端機用 PowerShell；路徑用 Windows 格式，給出的指令要能直接貼到 PowerShell 執行。
+- 版本控制只用本機 git，不推上 GitHub，沒有 CI。
+- 檢查（ruff、pyright、pytest）由 `/wrap-up` 在本機執行，全部通過才 commit。
+
 ## 技術規範
 
 - Python 3.12，套件管理用 `uv`；格式與檢查用 `ruff`，型別檢查用 `pyright`，測試用 `pytest`。
@@ -26,12 +32,13 @@
 
 ## 常用指令
 
-```bash
+```powershell
 uv sync                 # 安裝相依套件
 uv run python -m jarvis # 啟動
 uv run pytest           # 測試
-uv run ruff check . && uv run ruff format .
-uv run pyright
+uv run ruff check .     # 程式碼檢查
+uv run ruff format .    # 格式化
+uv run pyright          # 型別檢查
 ```
 
 ## 目錄
