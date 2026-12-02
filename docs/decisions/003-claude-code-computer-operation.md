@@ -42,4 +42,9 @@
   - 權限確認能否送到使用者面前：常駐在背景時沒有終端機可問，需由 JARVIS 轉達詢問、再把答案傳回 Claude Code
   - auto mode 遇到有風險的任務（至少測一件，例如刪檔）是直接執行、擋下，還是詢問使用者
 - **人設 prompt**：`prompts/persona.md` 目前寫著「不提供、也不嘗試執行任意 shell 指令」，與本方向衝突，定案後一併修改；預計改為「可以執行 shell，由 Claude Code 的權限機制把關，重要動作須經使用者確認」。
+- **實驗前查到的資料**（2026-12-02，查官方文件與 Python Agent SDK 原始碼，尚未實測）：
+  - 權限轉達：`-p` 模式下 Claude Code 預設把需要確認的動作交給 host。它會在輸出送出 `control_request`（subtype `can_use_tool`），host 回 `control_response`，內容是 allow 加 `updatedInput`，或 deny 加 message。線上格式文件沒寫，取自 SDK 原始碼。JARVIS 已照此實作在 `brain/claude_code.py`，實測時要確認格式相符。
+  - AskUserQuestion 也走 `can_use_tool`；答案放在 `updatedInput.answers` 送回。
+  - auto mode：分類器擋下的動作會把原因告訴 Claude，不會詢問使用者；連續擋 3 次或累計擋 20 次後才改成詢問。有 host 時，這個詢問是否會送到 host，文件沒寫明，需要實測。
+  - 帳號：`CLAUDE_CONFIG_DIR` 可指定另一個設定資料夾。每個資料夾有自己的設定、對話紀錄和登入資訊，Windows 上存成該資料夾內的 `.credentials.json`，因此個人帳號和公司帳號可以並存。全域 `CLAUDE.md`、skills、hooks 是否也跟著隔離，文件沒寫明，需要實測。
 - **風險**：Claude Code 版本更新可能改變內建提示或工具，影響 JARVIS 行為；若 Anthropic 日後限制這種用法，需改回 API（選項 A 或 C），因為包在介面後面，只需替換大腦實作。

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     claude_workdir: Path = Field(
         default_factory=Path.home, validation_alias="JARVIS_CLAUDE_WORKDIR"
     )
+    # Claude Code 的權限模式（manual、auto 等）；不設定就用 Claude Code 的預設
+    claude_permission_mode: str | None = Field(
+        default=None, validation_alias="JARVIS_CLAUDE_PERMISSION_MODE"
+    )
 
 
 @lru_cache

@@ -1,17 +1,32 @@
 """常駐 Claude Code 的大腦實作（決定紀錄 003）。
 
 只啟動一次 `claude -p`，之後用 stream-json 持續送入使用者訊息，不必每輪重新啟動。
+
+需要確認的動作與 AskUserQuestion 會以 `control_request`（subtype `can_use_tool`）送來，
+由 JARVIS 轉問使用者後回 `control_response`。這個格式取自官方 Python Agent SDK 的原始碼
+（文件未寫明），尚未用真的 Claude Code 驗證。
 """
 
 import asyncio
 import json
+import os
 import shutil
 from collections import deque
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
 from typing import Any
 
-from jarvis.brain.base import Brain, BrainError, BrainEvent, TextDelta, ToolUse, TurnDone
+from jarvis.brain.base import (
+    AskPermission,
+    Brain,
+    BrainError,
+    BrainEvent,
+    PermissionDecision,
+    PermissionRequest,
+    TextDelta,
+    ToolUse,
+    TurnDone,
+)
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
 _LINE_LIMIT = 16 * 1024 * 1024
@@ -28,11 +43,12 @@ STREAM_ARGS = [
 ]
 
 
-def default_command() -> list[str]:
+def default_command(permission_mode: str | None = None) -> list[str]:
     exe = shutil.which("claude")
     if exe is None:
         raise BrainError("找不到 claude 指令，請先安裝 Claude Code 並確認在 PATH 上")
-    return [exe, *STREAM_ARGS]
+    mode = ["--permission-mode", permission_mode] if permission_mode else []
+    return [exe, *STREAM_ARGS, *mode]
 
 
 def parse_event(event: dict[str, Any]) -> list[BrainEvent]:
@@ -62,10 +78,35 @@ def parse_event(event: dict[str, Any]) -> list[BrainEvent]:
     return []
 
 
+def permission_response(
+    request_id: str, decision: PermissionDecision, original_input: dict[str, Any]
+) -> dict[str, Any]:
+    """組出回給 Claude Code 的 control_response。"""
+    if decision.allow:
+        # allow 一定要帶 updatedInput，沒改寫就原樣送回
+        updated = decision.updated_input if decision.updated_input is not None else original_input
+        body: dict[str, Any] = {"behavior": "allow", "updatedInput": updated}
+    else:
+        body = {"behavior": "deny", "message": decision.message or "使用者拒絕了這個動作"}
+    return {
+        "type": "control_response",
+        "response": {"subtype": "success", "request_id": request_id, "response": body},
+    }
+
+
 class ClaudeCodeBrain(Brain):
-    def __init__(self, command: Sequence[str] | None = None, cwd: Path | None = None) -> None:
+    def __init__(
+        self,
+        command: Sequence[str] | None = None,
+        cwd: Path | None = None,
+        ask_permission: AskPermission | None = None,
+        permission_mode: str | None = None,
+    ) -> None:
         self._command = list(command) if command is not None else None
         self._cwd = cwd
+        # 沒有提供時，所有需要確認的動作一律拒絕
+        self._ask_permission = ask_permission
+        self._permission_mode = permission_mode
         self._proc: asyncio.subprocess.Process | None = None
         self._stderr_tail: deque[str] = deque(maxlen=20)
         self._stderr_task: asyncio.Task[None] | None = None
@@ -75,7 +116,9 @@ class ClaudeCodeBrain(Brain):
     async def start(self) -> None:
         if self._proc is not None:
             return
-        command = self._command if self._command is not None else default_command()
+        command = (
+            self._command if self._command is not None else default_command(self._permission_mode)
+        )
         self._proc = await asyncio.create_subprocess_exec(
             *command,
             stdin=asyncio.subprocess.PIPE,
@@ -86,6 +129,15 @@ class ClaudeCodeBrain(Brain):
         )
         # stderr 一定要持續讀掉，否則緩衝區滿了 process 會卡住
         self._stderr_task = asyncio.create_task(self._drain_stderr())
+        # 比照官方 SDK，先送 initialize 宣告自己是 host；它的回覆在讀輸出時略過
+        await self._write(
+            self._proc,
+            {
+                "type": "control_request",
+                "request_id": f"req_init_{os.urandom(4).hex()}",
+                "request": {"subtype": "initialize", "hooks": None},
+            },
+        )
 
     async def _drain_stderr(self) -> None:
         assert self._proc is not None and self._proc.stderr is not None
@@ -101,17 +153,49 @@ class ClaudeCodeBrain(Brain):
         tail = "\n".join(self._stderr_tail) or "（沒有錯誤輸出）"
         return BrainError(f"Claude Code 意外結束（exit code {code}）：\n{tail}")
 
+    async def _write(self, proc: asyncio.subprocess.Process, message: dict[str, Any]) -> None:
+        assert proc.stdin is not None
+        try:
+            proc.stdin.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
+            await proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError) as err:
+            raise await self._died(proc) from err
+
+    async def _handle_control(
+        self, proc: asyncio.subprocess.Process, event: dict[str, Any]
+    ) -> None:
+        request_id = event.get("request_id", "")
+        request = event.get("request", {})
+        if request.get("subtype") != "can_use_tool":
+            error = f"JARVIS 不支援 {request.get('subtype')}"
+            await self._write(
+                proc,
+                {
+                    "type": "control_response",
+                    "response": {"subtype": "error", "request_id": request_id, "error": error},
+                },
+            )
+            return
+        tool_input = request.get("input") or {}
+        if self._ask_permission is None:
+            decision = PermissionDecision(allow=False, message="目前沒有人可以確認，已拒絕")
+        else:
+            decision = await self._ask_permission(
+                PermissionRequest(
+                    tool_name=request.get("tool_name", ""),
+                    input=tool_input,
+                    title=request.get("title"),
+                    description=request.get("description"),
+                )
+            )
+        await self._write(proc, permission_response(request_id, decision, tool_input))
+
     async def ask(self, text: str) -> AsyncIterator[BrainEvent]:
         proc = self._proc
         if proc is None or proc.stdin is None or proc.stdout is None:
             raise BrainError("大腦尚未啟動，請先呼叫 start()")
         async with self._lock:
-            message = {"type": "user", "message": {"role": "user", "content": text}}
-            try:
-                proc.stdin.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
-                await proc.stdin.drain()
-            except (BrokenPipeError, ConnectionResetError) as err:
-                raise await self._died(proc) from err
+            await self._write(proc, {"type": "user", "message": {"role": "user", "content": text}})
 
             while True:
                 raw = await proc.stdout.readline()
@@ -124,6 +208,9 @@ class ClaudeCodeBrain(Brain):
                     event = json.loads(line)
                 except json.JSONDecodeError as err:
                     raise BrainError(f"Claude Code 輸出不是 JSON：{line[:200]}") from err
+                if event.get("type") == "control_request":
+                    await self._handle_control(proc, event)
+                    continue
                 for item in parse_event(event):
                     yield item
                     if isinstance(item, TurnDone):

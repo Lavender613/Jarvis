@@ -1,7 +1,7 @@
 """大腦介面：呼叫端只依賴這裡的型別，換實作（Claude Code、Claude API）不改呼叫端。"""
 
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -31,6 +31,28 @@ class TurnDone:
 
 
 BrainEvent = TextDelta | ToolUse | TurnDone
+
+
+@dataclass(frozen=True)
+class PermissionRequest:
+    """大腦要執行需要確認的動作，或要問使用者問題（AskUserQuestion）。"""
+
+    tool_name: str
+    input: dict[str, Any] = field(default_factory=dict)
+    title: str | None = None
+    description: str | None = None
+
+
+@dataclass(frozen=True)
+class PermissionDecision:
+    """使用者的回覆。updated_input 用來改寫工具參數，例如帶回 AskUserQuestion 的答案。"""
+
+    allow: bool
+    message: str = ""
+    updated_input: dict[str, Any] | None = None
+
+
+AskPermission = Callable[[PermissionRequest], Awaitable[PermissionDecision]]
 
 
 class BrainError(RuntimeError):

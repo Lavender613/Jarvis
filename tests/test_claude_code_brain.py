@@ -1,14 +1,26 @@
 import asyncio
+import json
 import sys
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from jarvis.brain.base import BrainError, TextDelta, ToolUse, TurnDone
+from jarvis.__main__ import decide_in_terminal
+from jarvis.brain.base import (
+    AskPermission,
+    BrainError,
+    PermissionDecision,
+    PermissionRequest,
+    TextDelta,
+    ToolUse,
+    TurnDone,
+)
 from jarvis.brain.claude_code import ClaudeCodeBrain, parse_event
 
-# 假的 claude：每收到一行使用者訊息，就照 stream-json 格式回一個工具呼叫、兩段文字和 result
+# 假的 claude：照 stream-json 格式回應。
+# 一般訊息回一個工具呼叫、兩段文字和 result；「權限:工具名」會先送 can_use_tool，
+# 收到 JARVIS 的回覆後，把回覆原樣放進 result 讓測試檢查。
 FAKE_CLAUDE = textwrap.dedent(
     """
     import json, sys
@@ -16,12 +28,36 @@ FAKE_CLAUDE = textwrap.dedent(
     def out(ev):
         print(json.dumps(ev, ensure_ascii=False), flush=True)
 
+    def read():
+        line = sys.stdin.readline()
+        return json.loads(line) if line else None
+
+    QUESTION = {"questions": [{"question": "要哪個顏色？", "header": "顏色",
+                               "options": [{"label": "紅"}, {"label": "藍"}],
+                               "multiSelect": False}]}
+    inited = False
+    turn = 0
     out({"type": "system", "subtype": "init"})
-    for n, line in enumerate(sys.stdin, 1):
-        text = json.loads(line)["message"]["content"]
+    while (msg := read()) is not None:
+        if msg["type"] == "control_request":
+            inited = inited or msg["request"]["subtype"] == "initialize"
+            out({"type": "control_response",
+                 "response": {"subtype": "success", "request_id": msg["request_id"]}})
+            continue
+        turn += 1
+        text = msg["message"]["content"]
         if text == "崩潰":
             print("模擬錯誤", file=sys.stderr, flush=True)
             sys.exit(3)
+        if text.startswith("權限:"):
+            tool = text.split(":", 1)[1]
+            tool_input = QUESTION if tool == "AskUserQuestion" else {"command": "del x"}
+            out({"type": "control_request", "request_id": "perm1",
+                 "request": {"subtype": "can_use_tool", "tool_name": tool, "input": tool_input,
+                             "tool_use_id": "t1", "title": f"要執行 {tool}"}})
+            out({"type": "result", "subtype": "success", "is_error": False,
+                 "result": json.dumps(read(), ensure_ascii=False)})
+            continue
         out({"type": "assistant", "message": {"content": [
             {"type": "tool_use", "name": "Glob", "input": {"pattern": "*.py"}}]}})
         for part in ("收到：", text):
@@ -29,7 +65,7 @@ FAKE_CLAUDE = textwrap.dedent(
                  "delta": {"type": "text_delta", "text": part}}})
         out({"type": "rate_limit_event"})
         out({"type": "result", "subtype": "success", "is_error": False,
-             "result": f"第{n}輪", "duration_ms": 5})
+             "result": f"第{turn}輪 init={inited}", "duration_ms": 5})
     """
 )
 
@@ -53,6 +89,20 @@ async def _run_turns(brain: ClaudeCodeBrain, *texts: str) -> list[list[object]]:
         await brain.close()
 
 
+def _permission_reply(fake_cli: list[str], tool: str, ask: AskPermission | None) -> dict:
+    """跑一輪「權限:工具名」，回傳 JARVIS 送給 Claude Code 的 control_response。"""
+    brain = ClaudeCodeBrain(command=fake_cli, ask_permission=ask)
+    [events] = asyncio.run(_run_turns(brain, f"權限:{tool}"))
+    done = events[-1]
+    assert isinstance(done, TurnDone)
+    return json.loads(done.result)
+
+
+def _scripted(*replies: str):
+    answers = iter(replies)
+    return lambda _prompt: next(answers)
+
+
 def test_parse_event_ignores_unrelated() -> None:
     assert parse_event({"type": "system", "subtype": "init"}) == []
     assert parse_event({"type": "stream_event", "event": {"type": "message_start"}}) == []
@@ -71,10 +121,11 @@ def test_multiple_turns_on_one_process(fake_cli: list[str]) -> None:
         ToolUse("Glob", {"pattern": "*.py"}),
         TextDelta("收到："),
         TextDelta("你好"),
-        TurnDone(result="第1輪", is_error=False, duration_ms=5),
+        # 啟動時已送出 initialize
+        TurnDone(result="第1輪 init=True", is_error=False, duration_ms=5),
     ]
     # 同一個 process 接著回答，輪數往上加
-    assert second[-1] == TurnDone(result="第2輪", is_error=False, duration_ms=5)
+    assert second[-1] == TurnDone(result="第2輪 init=True", is_error=False, duration_ms=5)
 
 
 def test_process_crash_raises_with_stderr(fake_cli: list[str]) -> None:
@@ -86,3 +137,69 @@ def test_ask_before_start_raises() -> None:
     brain = ClaudeCodeBrain(command=["unused"])
     with pytest.raises(BrainError, match="尚未啟動"):
         asyncio.run(_collect(brain, "你好"))
+
+
+def test_permission_allow_sends_original_input(fake_cli: list[str]) -> None:
+    seen: list[PermissionRequest] = []
+
+    async def allow(request: PermissionRequest) -> PermissionDecision:
+        seen.append(request)
+        return PermissionDecision(allow=True)
+
+    reply = _permission_reply(fake_cli, "Bash", allow)
+    assert seen == [PermissionRequest("Bash", {"command": "del x"}, title="要執行 Bash")]
+    assert reply == {
+        "type": "control_response",
+        "response": {
+            "subtype": "success",
+            "request_id": "perm1",
+            "response": {"behavior": "allow", "updatedInput": {"command": "del x"}},
+        },
+    }
+
+
+def test_permission_deny_sends_message(fake_cli: list[str]) -> None:
+    async def deny(_request: PermissionRequest) -> PermissionDecision:
+        return PermissionDecision(allow=False, message="不要刪")
+
+    reply = _permission_reply(fake_cli, "Bash", deny)
+    assert reply["response"]["response"] == {"behavior": "deny", "message": "不要刪"}
+
+
+def test_permission_without_handler_is_denied(fake_cli: list[str]) -> None:
+    reply = _permission_reply(fake_cli, "Bash", None)
+    assert reply["response"]["response"]["behavior"] == "deny"
+
+
+def test_ask_user_question_answers_go_back(fake_cli: list[str]) -> None:
+    async def answer(request: PermissionRequest) -> PermissionDecision:
+        return decide_in_terminal(request, _scripted("2"))
+
+    reply = _permission_reply(fake_cli, "AskUserQuestion", answer)
+    updated = reply["response"]["response"]["updatedInput"]
+    assert updated["answers"] == {"要哪個顏色？": "藍"}
+    assert updated["questions"][0]["header"] == "顏色"
+
+
+def test_terminal_question_free_text_and_multi_select() -> None:
+    question = {
+        "question": "哪些？",
+        "header": "選擇",
+        "options": [{"label": "甲"}, {"label": "乙"}],
+        "multiSelect": True,
+    }
+    request = PermissionRequest("AskUserQuestion", {"questions": [question]})
+    assert decide_in_terminal(request, _scripted("1, 2")).updated_input == {
+        "questions": [question],
+        "answers": {"哪些？": "甲, 乙"},
+    }
+    free = decide_in_terminal(request, _scripted("都不要"))
+    assert free.updated_input is not None and free.updated_input["answers"] == {"哪些？": "都不要"}
+
+
+def test_terminal_permission_yes_and_no() -> None:
+    request = PermissionRequest("Bash", {"command": "del x"})
+    assert decide_in_terminal(request, _scripted("y")).allow
+    assert decide_in_terminal(request, _scripted("Y ")).allow
+    no = decide_in_terminal(request, _scripted("n"))
+    assert not no.allow and no.message
