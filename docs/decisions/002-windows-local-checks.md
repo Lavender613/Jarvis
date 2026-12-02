@@ -9,7 +9,7 @@ Phase 0 待辦原本要決定平台並設定 GitHub Actions CI。實際上專案
 
 ## 決定
 
-- 開發平台：Windows 11，終端機用 PowerShell。
+- 開發與執行平台：同一台 Windows 11，終端機用 PowerShell。
 - 不設 CI。`ruff check`、`pyright`、`pytest` 由 `/wrap-up` 在本機執行，有失敗就不 commit。
 - Phase 0 驗收標準的「CI 通過」改為「本機檢查全部通過」。
 
@@ -26,4 +26,4 @@ Phase 0 待辦原本要決定平台並設定 GitHub Actions CI。實際上專案
 - `CLAUDE.md`：新增「開發環境」，常用指令改成 PowerShell 可直接執行（拆掉 `&&`）。
 - `PLAN.md`：新增「開發環境」，Phase 0 驗收標準改為本機檢查通過。
 - `PROGRESS.md`：移除 CI 待辦。
-- 執行平台尚未確認是否同為 Windows 11，確認後再補記。
+- 執行平台同為這台 Windows 11：之後音訊裝置、開機自啟、系統列等平台相關功能都以 Windows 為準。

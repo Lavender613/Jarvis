@@ -38,7 +38,7 @@
 
 ## 開發環境
 
-- 平台：Windows 11，PowerShell。
+- 開發與執行平台：同一台 Windows 11，PowerShell。
 - 只用本機 git，不推上 GitHub，不設 CI。
 - 品質檢查（`ruff`、`pyright`、`pytest`）由 `/wrap-up` 在本機執行，通過才 commit。詳見 `decisions/002-windows-local-checks.md`。
 

@@ -17,7 +17,7 @@
 
 ## 開發環境
 
-- 平台：Windows 11，終端機用 PowerShell；路徑用 Windows 格式，給出的指令要能直接貼到 PowerShell 執行。
+- 開發與執行平台：同一台 Windows 11，終端機用 PowerShell；路徑用 Windows 格式，給出的指令要能直接貼到 PowerShell 執行。
 - 版本控制只用本機 git，不推上 GitHub，沒有 CI。
 - 檢查（ruff、pyright、pytest）由 `/wrap-up` 在本機執行，全部通過才 commit。
 

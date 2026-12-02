@@ -9,7 +9,7 @@
 
 ## 本階段待辦（Phase 0）
 
-- [x] 決定開發平台並寫入 `CLAUDE.md`：Windows 11 ＋ PowerShell，只用本機 git
+- [x] 決定平台並寫入 `CLAUDE.md`：開發與執行都在同一台 Windows 11（PowerShell），只用本機 git
 - [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限
 - [ ] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [ ] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
@@ -23,7 +23,6 @@
 
 ## 待決定
 
-- 執行平台是否也是這台 Windows 11？（目前只確定開發平台）
 - 主要互動語言：中文為主、英文為主，還是兩者都要？
 - 聲音風格：英式管家男聲，還是自然的台灣中文？
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？
