@@ -1,0 +1,24 @@
+# 金鑰與本機設定
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# 本機資料
+data/
+*.sqlite
+*.db
+recordings/
+models/
+
+# 系統
+.DS_Store
+Thumbs.db
