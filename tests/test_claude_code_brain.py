@@ -49,6 +49,11 @@ FAKE_CLAUDE = textwrap.dedent(
         if text == "崩潰":
             print("模擬錯誤", file=sys.stderr, flush=True)
             sys.exit(3)
+        if text == "設定資料夾":
+            import os
+            out({"type": "result", "subtype": "success", "is_error": False,
+                 "result": os.environ.get("CLAUDE_CONFIG_DIR", "")})
+            continue
         if text.startswith("權限:"):
             tool = text.split(":", 1)[1]
             tool_input = QUESTION if tool == "AskUserQuestion" else {"command": "del x"}
@@ -131,6 +136,29 @@ def test_multiple_turns_on_one_process(fake_cli: list[str]) -> None:
 def test_process_crash_raises_with_stderr(fake_cli: list[str]) -> None:
     with pytest.raises(BrainError, match="模擬錯誤"):
         asyncio.run(_run_turns(ClaudeCodeBrain(command=fake_cli), "崩潰"))
+
+
+def test_config_dir_passed_to_process(
+    fake_cli: list[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "應該被覆蓋")
+    brain = ClaudeCodeBrain(command=fake_cli, config_dir=tmp_path)
+    [events] = asyncio.run(_run_turns(brain, "設定資料夾"))
+    assert events[-1] == TurnDone(result=str(tmp_path), is_error=False, duration_ms=None)
+
+
+def test_without_config_dir_inherits_env(
+    fake_cli: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "從環境繼承")
+    [events] = asyncio.run(_run_turns(ClaudeCodeBrain(command=fake_cli), "設定資料夾"))
+    assert events[-1] == TurnDone(result="從環境繼承", is_error=False, duration_ms=None)
+
+
+def test_missing_config_dir_raises(fake_cli: list[str], tmp_path: Path) -> None:
+    brain = ClaudeCodeBrain(command=fake_cli, config_dir=tmp_path / "不存在")
+    with pytest.raises(BrainError, match="設定資料夾不存在"):
+        asyncio.run(brain.start())
 
 
 def test_ask_before_start_raises() -> None:

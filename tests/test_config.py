@@ -11,6 +11,7 @@ def _load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> Settin
         "ELEVENLABS_API_KEY",
         "JARVIS_MODEL_MAIN",
         "JARVIS_MODEL_FAST",
+        "JARVIS_CLAUDE_CONFIG_DIR",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -25,6 +26,12 @@ def test_defaults_without_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     assert settings.anthropic_api_key is None
     assert settings.main_model == "claude-sonnet-5-5"
     assert settings.fast_model == "claude-haiku-5-5"
+    assert settings.claude_config_dir is None
+
+
+def test_reads_claude_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    settings = _load(monkeypatch, tmp_path, JARVIS_CLAUDE_CONFIG_DIR=r"C:\x\.claude-jarvis")
+    assert settings.claude_config_dir == Path(r"C:\x\.claude-jarvis")
 
 
 def test_reads_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

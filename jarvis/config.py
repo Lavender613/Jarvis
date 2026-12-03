@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     claude_workdir: Path = Field(
         default_factory=Path.home, validation_alias="JARVIS_CLAUDE_WORKDIR"
     )
+    # 常駐 Claude Code 的設定資料夾（傳給它的 CLAUDE_CONFIG_DIR），用來指定登入的帳號；
+    # 不設定就沿用目前環境，也就是預設的 ~/.claude
+    claude_config_dir: Path | None = Field(
+        default=None, validation_alias="JARVIS_CLAUDE_CONFIG_DIR"
+    )
     # 結構化 JSON 日誌的資料夾（相對路徑以啟動時的目前資料夾為準）
     log_dir: Path = Field(default=Path("logs"), validation_alias="JARVIS_LOG_DIR")
     # Claude Code 的權限模式（manual、auto 等）；不設定就用 Claude Code 的預設

@@ -132,14 +132,20 @@ async def run() -> None:
         cwd=settings.claude_workdir,
         ask_permission=conversation.ask_permission,
         permission_mode=settings.claude_permission_mode,
+        config_dir=settings.claude_config_dir,
     )
     mode = settings.claude_permission_mode or "Claude Code 預設"
-    print(f"J.A.R.V.I.S. 啟動中（工作資料夾 {settings.claude_workdir}，權限模式 {mode}）…")
+    config_dir = settings.claude_config_dir or "沿用目前環境"
+    print(
+        f"J.A.R.V.I.S. 啟動中（工作資料夾 {settings.claude_workdir}，權限模式 {mode}，"
+        f"Claude 設定資料夾 {config_dir}）…"
+    )
     log_event(
         "start",
         brain="claude_code",
         workdir=str(settings.claude_workdir),
         permission_mode=settings.claude_permission_mode,
+        config_dir=str(settings.claude_config_dir) if settings.claude_config_dir else None,
     )
     await brain.start()
     print(f"已就緒。輸入 exit 離開。日誌：{log_path}")

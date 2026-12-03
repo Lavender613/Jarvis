@@ -101,9 +101,11 @@ class ClaudeCodeBrain(Brain):
         cwd: Path | None = None,
         ask_permission: AskPermission | None = None,
         permission_mode: str | None = None,
+        config_dir: Path | None = None,
     ) -> None:
         self._command = list(command) if command is not None else None
         self._cwd = cwd
+        self._config_dir = config_dir
         # 沒有提供時，所有需要確認的動作一律拒絕
         self._ask_permission = ask_permission
         self._permission_mode = permission_mode
@@ -119,12 +121,22 @@ class ClaudeCodeBrain(Brain):
         command = (
             self._command if self._command is not None else default_command(self._permission_mode)
         )
+        env = None
+        if self._config_dir is not None:
+            # 資料夾不存在代表還沒在這個設定資料夾登入過，直接啟動會卡在未登入的錯誤
+            if not self._config_dir.is_dir():
+                raise BrainError(
+                    f"Claude Code 設定資料夾不存在：{self._config_dir}，"
+                    "請先設定 CLAUDE_CONFIG_DIR 指向它並執行 claude 登入"
+                )
+            env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self._config_dir)}
         self._proc = await asyncio.create_subprocess_exec(
             *command,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             cwd=self._cwd,
+            env=env,
             limit=_LINE_LIMIT,
         )
         # stderr 一定要持續讀掉，否則緩衝區滿了 process 會卡住
