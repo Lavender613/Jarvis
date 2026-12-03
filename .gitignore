@@ -17,6 +17,7 @@ data/
 *.sqlite
 *.db
 recordings/
+logs/
 models/
 
 # 系統

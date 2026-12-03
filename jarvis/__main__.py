@@ -15,9 +15,23 @@ from jarvis.brain.base import (
 )
 from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import get_settings
+from jarvis.log import TurnRecord, log_event, setup_logging
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
+
+
+def _timing(fields: dict[str, Any]) -> str:
+    def sec(key: str) -> str:
+        value = fields.get(key)
+        return f"{value:.1f} 秒" if value is not None else "—"
+
+    parts = [f"首字 {sec('first_text_s')}", f"完成 {sec('total_s')}"]
+    if fields["permissions"]:
+        parts.append(f"其中等你確認 {sec('permission_wait_s')}")
+    if fields["is_error"]:
+        parts.append("（失敗）")
+    return "，".join(parts)
 
 
 def _summarize(data: dict[str, Any], limit: int = 120) -> str:
@@ -63,11 +77,21 @@ def decide_in_terminal(
     return PermissionDecision(allow=False, message="使用者拒絕了這個動作")
 
 
-async def ask_permission(request: PermissionRequest) -> PermissionDecision:
-    return await asyncio.to_thread(decide_in_terminal, request)
+class Conversation:
+    """保存目前這一輪的紀錄，讓權限確認也能記進同一輪。"""
+
+    def __init__(self) -> None:
+        self.turn: TurnRecord | None = None
+
+    async def ask_permission(self, request: PermissionRequest) -> PermissionDecision:
+        start = time.perf_counter()
+        decision = await asyncio.to_thread(decide_in_terminal, request)
+        if self.turn is not None:
+            self.turn.on_permission(request, decision, time.perf_counter() - start)
+        return decision
 
 
-async def chat(brain: Brain) -> None:
+async def chat(brain: Brain, conversation: Conversation) -> None:
     while True:
         try:
             text = (await asyncio.to_thread(input, "\n你：")).strip()
@@ -78,39 +102,52 @@ async def chat(brain: Brain) -> None:
         if text.lower() in EXIT_WORDS:
             return
 
-        start = time.perf_counter()
-        first: float | None = None
+        turn = conversation.turn = TurnRecord(text)
         print("JARVIS：", end="", flush=True)
-        async for event in brain.ask(text):
-            if first is None:
-                first = time.perf_counter() - start
-            if isinstance(event, TextDelta):
-                print(event.text, end="", flush=True)
-            elif isinstance(event, ToolUse):
-                print(f"\n  [工具] {event.name} {_summarize(event.input)}", flush=True)
-            elif isinstance(event, TurnDone):
-                total = time.perf_counter() - start
-                status = "（失敗）" if event.is_error else ""
-                if event.is_error and event.result:
-                    print(f"\n錯誤：{event.result}", end="")
-                print(f"\n  [計時] 首個回應 {first:.1f} 秒，完成 {total:.1f} 秒{status}")
+        try:
+            async for event in brain.ask(text):
+                turn.on_event(event)
+                if isinstance(event, TextDelta):
+                    print(event.text, end="", flush=True)
+                elif isinstance(event, ToolUse):
+                    print(f"\n  [工具] {event.name} {_summarize(event.input)}", flush=True)
+                elif isinstance(event, TurnDone):
+                    fields = turn.fields(is_error=event.is_error, claude_ms=event.duration_ms)
+                    log_event("turn", **fields)
+                    if event.is_error and event.result:
+                        print(f"\n錯誤：{event.result}", end="")
+                    print(f"\n  [計時] {_timing(fields)}")
+        except BrainError as err:
+            log_event("turn_failed", **turn.fields(is_error=True, claude_ms=None), error=str(err))
+            raise
+        finally:
+            conversation.turn = None
 
 
 async def run() -> None:
     settings = get_settings()
+    log_path = setup_logging(settings.log_dir)
+    conversation = Conversation()
     brain = ClaudeCodeBrain(
         cwd=settings.claude_workdir,
-        ask_permission=ask_permission,
+        ask_permission=conversation.ask_permission,
         permission_mode=settings.claude_permission_mode,
     )
     mode = settings.claude_permission_mode or "Claude Code 預設"
     print(f"J.A.R.V.I.S. 啟動中（工作資料夾 {settings.claude_workdir}，權限模式 {mode}）…")
+    log_event(
+        "start",
+        brain="claude_code",
+        workdir=str(settings.claude_workdir),
+        permission_mode=settings.claude_permission_mode,
+    )
     await brain.start()
-    print("已就緒。輸入 exit 離開。")
+    print(f"已就緒。輸入 exit 離開。日誌：{log_path}")
     try:
-        await chat(brain)
+        await chat(brain, conversation)
     finally:
         await brain.close()
+        log_event("stop")
 
 
 def main() -> None:
