@@ -24,6 +24,7 @@
 
 - 程式：隔離帳號同步下來的元件。第一輪實驗發現 `CLAUDE_CONFIG_DIR` 只隔離設定檔與登入資訊，claude.ai 連接器、外掛、skills 仍會載入（見 003「實驗結果」問題 3）。先查 Claude Code 文件（例如 `--strict-mcp-config`、在 `.claude-jarvis\settings.json` 停用外掛），讓 JARVIS 只載入需要的元件，再用 `init` 事件確認。
 - 之後：測 auto mode（重點是複雜唯讀指令還會不會詢問、刪檔怎麼處理）、清空對話與長時間使用。全部測完再決定 003 是否接受、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
+- 版控：推上個人 GitHub（見 005），尚未執行。需要使用者提供 repo 網址與 noreply 信箱，並同意改寫作者資訊；步驟：設定 repo 的 `user.email` → 建備份分支後改寫現有 commit 作者 → 在 GitHub 網頁建空的 private repo → 加 remote 並推送（登入選個人帳號）。推送前先確認公司規定。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\User\.claude-jarvis` 後執行 `uv run python -m jarvis`。
 
 ## 待決定
