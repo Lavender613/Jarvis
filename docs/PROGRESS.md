@@ -5,7 +5,7 @@
 ## 目前狀態
 
 - **Phase**：0 準備
-- **最後更新**：2026-12-03
+- **最後更新**：2026-12-04
 
 ## 本階段待辦（Phase 0）
 
@@ -14,17 +14,19 @@
 - [x] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [x] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
 - [ ] 小實驗：從 Python 常駐一個 Claude Code（包在 `brain/base.py` 介面後），在終端機打字叫它做事；用 3–5 件實際任務記錄回應秒數、完成時間、是否先詢問、全域設定能否隔離；另外測權限確認能否轉到使用者面前，以及 auto mode 遇到有風險的任務（例如刪檔）怎麼處理；上下文管理則測能否不重啟就清空對話，以及長時間使用後耗時的變化（見 003）
+  - [x] 第一輪（2026-12-04）：私人帳號、預設權限模式跑 5 件任務，結果記在 003「實驗結果」
+  - [ ] 隔離帳號同步下來的連接器、外掛、skills，並確認全域 `CLAUDE.md` 是否載入
+  - [ ] auto mode（含刪檔）、不重啟清空對話、長時間使用後的耗時
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
 - [ ] 列出 50 條常用指令，存成 `evals/commands.yaml`（草稿已完成，待使用者依實際用法刪改）
 
 ## 下一步
 
-- 使用者：想好 3–5 件實際想叫 JARVIS 做的電腦操作，當作小實驗的測試題，其中至少一件帶風險（例如刪檔），用來測權限確認。
-- 程式：小實驗的骨架已完成：`brain/base.py` 介面、`brain/claude_code.py` 常駐實作、`python -m jarvis` 終端機打字對話，以及權限確認與 AskUserQuestion 轉到終端機詢問（只用假的 claude 程式測過）。每輪的耗時、用到的工具、權限確認結果寫進 `logs/jarvis.jsonl`，實驗數字從這裡整理。實測要等使用者決定用哪個 Claude 帳號（不用這台電腦的公司帳號）。之後用測試題實測、記錄數字，並確認權限轉達的格式（見上方待辦與 `decisions/003-claude-code-computer-operation.md`）。依結果決定 003 是否接受、前台是否接 API，再改寫 PLAN.md 標「調整中」的段落與 `persona.md` 的 shell 規則。
+- 程式：隔離帳號同步下來的元件。第一輪實驗發現 `CLAUDE_CONFIG_DIR` 只隔離設定檔與登入資訊，claude.ai 連接器、外掛、skills 仍會載入（見 003「實驗結果」問題 3）。先查 Claude Code 文件（例如 `--strict-mcp-config`、在 `.claude-jarvis\settings.json` 停用外掛），讓 JARVIS 只載入需要的元件，再用 `init` 事件確認。
+- 之後：測 auto mode（重點是複雜唯讀指令還會不會詢問、刪檔怎麼處理）、清空對話與長時間使用。全部測完再決定 003 是否接受、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
+- 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\User\.claude-jarvis` 後執行 `uv run python -m jarvis`。
 
 ## 待決定
-
-- 小實驗用哪個 Claude 帳號：不用這台電腦登入的公司帳號。可用 `CLAUDE_CONFIG_DIR` 另開設定資料夾登入個人帳號，或換一台電腦測（見 003）。
 
 - 聲音風格（Phase 2 選 TTS 時決定）：英式管家男聲，還是自然的台灣中文？人設已定為「沉穩管家帶點冷幽默」、跟著使用者語言回答，可作為參考。
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？
