@@ -16,7 +16,7 @@ from jarvis.brain.base import (
     ToolUse,
     TurnDone,
 )
-from jarvis.brain.claude_code import ClaudeCodeBrain, parse_event
+from jarvis.brain.claude_code import ClaudeCodeBrain, default_command, parse_event
 
 # 假的 claude：照 stream-json 格式回應。
 # 一般訊息回一個工具呼叫、兩段文字和 result；「權限:工具名」會先送 can_use_tool，
@@ -136,6 +136,13 @@ def test_multiple_turns_on_one_process(fake_cli: list[str]) -> None:
 def test_process_crash_raises_with_stderr(fake_cli: list[str]) -> None:
     with pytest.raises(BrainError, match="模擬錯誤"):
         asyncio.run(_run_turns(ClaudeCodeBrain(command=fake_cli), "崩潰"))
+
+
+def test_default_command_routes_permissions_to_host(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    command = default_command()
+    i = command.index("--permission-prompt-tool")
+    assert command[i + 1] == "stdio"
 
 
 def test_config_dir_passed_to_process(

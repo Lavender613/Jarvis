@@ -40,6 +40,10 @@ STREAM_ARGS = [
     "stream-json",
     "--verbose",
     "--include-partial-messages",
+    # 沒有這個參數時，需要確認的動作會直接被拒絕（錯誤訊息還會誤導成「不在允許的資料夾」），
+    # 不會以 can_use_tool 送來給 JARVIS 詢問使用者
+    "--permission-prompt-tool",
+    "stdio",
 ]
 
 

@@ -49,7 +49,7 @@
   - 長時間使用的影響：同一個 session 連續做多件事後，首字與完成時間的變化，以及是否出現前面任務干擾後面的情況
 - **人設 prompt**：`prompts/persona.md` 目前寫著「不提供、也不嘗試執行任意 shell 指令」，與本方向衝突，定案後一併修改；預計改為「可以執行 shell，由 Claude Code 的權限機制把關，重要動作須經使用者確認」。
 - **實驗前查到的資料**（2026-12-02，查官方文件與 Python Agent SDK 原始碼，尚未實測）：
-  - 權限轉達：`-p` 模式下 Claude Code 預設把需要確認的動作交給 host。它會在輸出送出 `control_request`（subtype `can_use_tool`），host 回 `control_response`，內容是 allow 加 `updatedInput`，或 deny 加 message。線上格式文件沒寫，取自 SDK 原始碼。JARVIS 已照此實作在 `brain/claude_code.py`，實測時要確認格式相符。
+  - 權限轉達（2026-12-04 實測更正）：`-p` 模式**不會**預設把需要確認的動作交給 host，必須加上 `--permission-prompt-tool stdio`（官方 SDK 也是這樣做）。沒加時動作會直接被拒絕，錯誤訊息是誤導性的「may only access files in the allowed working directories」。加上後它會在輸出送出 `control_request`（subtype `can_use_tool`），host 回 `control_response`，內容是 allow 加 `updatedInput`，或 deny 加 message。線上格式文件沒寫，取自 SDK 原始碼。JARVIS 已照此實作在 `brain/claude_code.py`，實測時要確認格式相符。
   - AskUserQuestion 也走 `can_use_tool`；答案放在 `updatedInput.answers` 送回。
   - auto mode：分類器擋下的動作會把原因告訴 Claude，不會詢問使用者；連續擋 3 次或累計擋 20 次後才改成詢問。有 host 時，這個詢問是否會送到 host，文件沒寫明，需要實測。
   - 帳號：`CLAUDE_CONFIG_DIR` 可指定另一個設定資料夾。每個資料夾有自己的設定、對話紀錄和登入資訊，Windows 上存成該資料夾內的 `.credentials.json`，因此個人帳號和公司帳號可以並存。全域 `CLAUDE.md`、skills、hooks 是否也跟著隔離，文件沒寫明，需要實測。
