@@ -18,6 +18,7 @@ data/
 *.db
 recordings/
 logs/
+evals/results/
 models/
 
 # 系統

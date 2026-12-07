@@ -12,6 +12,7 @@ dependencies = [
 dev = [
     "pyright>=1.1.414",
     "pytest>=9.2.0",
+    "pyyaml>=6.0.4",
     "ruff>=0.17.6",
 ]
 
@@ -27,7 +28,7 @@ pythonVersion = "3.12"
 typeCheckingMode = "standard"
 venvPath = "."
 venv = ".venv"
-include = ["jarvis", "tests"]
+include = ["jarvis", "tests", "evals"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
