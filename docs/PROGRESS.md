@@ -14,7 +14,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [x] 安全閘道：刪除、覆蓋前一定詢問（2026-12-07，見 007）：PreToolUse hook `jarvis/safety/delete_guard.py`，auto mode 下實測會轉到 JARVIS 詢問
 - [x] 人設送進 Claude Code（2026-12-07，見 008）：`--append-system-prompt-file prompts/persona.md`，實測回答照人設（短句、無 Markdown、時間唸得出來）
 - [x] 清空對話（2026-12-07）：`Brain.reset()` 送 `/clear`；整句說「新任務／重新開始」或閒置超過 `JARVIS_IDLE_RESET_MINUTES`（預設 20 分鐘）後開口時清空，實測約 0.08 秒
-- [ ] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）
+- [ ] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）：時間已完成；天氣暫緩，改用中央氣象署開放資料、預設台北市（見 009），等金鑰申請好再做
 - [ ] 評測：50 條指令工具選對率 ≥ 90%
 - [ ] 排程器與主動任務：定時提醒、盯網頁變化（有變化才通知）、簡易早安簡報（連續 5 個工作日準時）
 
@@ -23,7 +23,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 003 已接受（2026-12-07）：使用 auto mode、刪除另加確認（007 已實作）、前台暫不接 API。
 - 006 已接受（2026-12-07）：JARVIS 自訂工具寫在 `jarvis/tools/server.py`（MCP），用 `jarvis_tool("read"|"reversible"|"confirm")` 註冊。
 - 008 已接受（2026-12-07）：人設用 `--append-system-prompt-file` 接在 Claude Code 預設 prompt 後面；改 `persona.md` 要重啟 JARVIS 才生效。
-- 下一個建議做：前 5 個工具（時間已有，接著天氣、搜尋、開應用程式、提醒）。
+- 009 已接受（2026-12-07）：天氣改用中央氣象署開放資料（Open-Meteo 預報主機在目前網路連不上、中文地名不可靠）。
+- 下一個建議做：搜尋、開應用程式或提醒工具；天氣等金鑰。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -52,6 +53,7 @@ clone 不會帶到的東西（例如在家接手時）：
 - 聲音風格（Phase 2 選 TTS 時決定）：英式管家男聲，還是自然的台灣中文？人設已定為「沉穩管家帶點冷幽默」、跟著使用者語言回答，可作為參考。
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？
 - 每月 API 預算上限（Phase 2 前台若決定接 API 才需要）。
+- 天氣：申請中央氣象署開放資料 API 金鑰（使用者自行申請，放 `.env`），申請好才能做天氣工具（見 009）。
 - 前台是否接 API：Phase 2 做語音時再評估（見 003「決定」）。
 
 ## 已知問題
