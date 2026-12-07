@@ -3,6 +3,7 @@ import json
 import subprocess
 import time
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from jarvis.brain.base import (
@@ -17,6 +18,9 @@ from jarvis.brain.base import (
 from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
+from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
+from jarvis.scheduler.briefing import compose_briefing
+from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
 
@@ -172,13 +176,35 @@ def notify_reminder(reminder: Reminder, missed: bool, toast: Callable[[str, str]
         print(f"  [Windows 通知失敗：{err}]", flush=True)
 
 
-def _watcher_stopped(task: asyncio.Task[None]) -> None:
-    if task.cancelled():
-        return
-    err = task.exception()
-    if err is not None:
-        log_event("reminder_watcher_failed", error=repr(err))
-        print(f"\n  [提醒功能停止運作：{err!r}，重新啟動 JARVIS 才會恢復]", flush=True)
+def notify_briefing(
+    scheduled: datetime,
+    late_s: float,
+    store: ReminderStore,
+    toast: Callable[[str, str], None],
+) -> None:
+    """早安簡報時間到：印在終端機並跳 Windows 通知；晚送時標明晚了多久。"""
+    body = compose_briefing(datetime.now().astimezone(), store.pending())
+    label = "早安簡報"
+    if late_s > ON_TIME_WITHIN_S:
+        label += f"（原定 {scheduled:%H:%M}，晚了 {round(late_s / 60)} 分鐘）"
+    print(f"\n  [{label}]\n  " + body.replace("\n", "\n  "), flush=True)
+    try:
+        toast(f"JARVIS {label}", body)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+        # 終端機已經印出簡報，通知失敗只回報、不中斷對話
+        log_event("toast_failed", job=BRIEFING_JOB, error=str(err))
+
+
+def _watcher_stopped(kind: str, label: str) -> Callable[[asyncio.Task[None]], None]:
+    def on_done(task: asyncio.Task[None]) -> None:
+        if task.cancelled():
+            return
+        err = task.exception()
+        if err is not None:
+            log_event(f"{kind}_watcher_failed", error=repr(err))
+            print(f"\n  [{label}停止運作：{err!r}，重新啟動 JARVIS 才會恢復]", flush=True)
+
+    return on_done
 
 
 async def run() -> None:
@@ -210,11 +236,21 @@ async def run() -> None:
     watcher = asyncio.create_task(
         watch_reminders(store, lambda r, missed: notify_reminder(r, missed, show_toast))
     )
-    watcher.add_done_callback(_watcher_stopped)
+    watcher.add_done_callback(_watcher_stopped("reminder", "提醒功能"))
+    briefing = asyncio.create_task(
+        watch_daily(
+            BRIEFING_JOB,
+            settings.briefing_time,
+            DailyRunStore(settings.data_dir / DB_FILE),
+            lambda scheduled, late_s: notify_briefing(scheduled, late_s, store, show_toast),
+        )
+    )
+    briefing.add_done_callback(_watcher_stopped("briefing", "早安簡報"))
     try:
         await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
         watcher.cancel()
+        briefing.cancel()
         await brain.close()
         log_event("stop")
 

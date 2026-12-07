@@ -1,3 +1,4 @@
+from datetime import time
 from pathlib import Path
 
 import pytest
@@ -13,6 +14,7 @@ def _load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> Settin
         "JARVIS_MODEL_FAST",
         "JARVIS_CLAUDE_CONFIG_DIR",
         "JARVIS_IDLE_RESET_MINUTES",
+        "JARVIS_BRIEFING_TIME",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -29,6 +31,12 @@ def test_defaults_without_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     assert settings.fast_model == "claude-haiku-5-5"
     assert settings.claude_config_dir is None
     assert settings.idle_reset_minutes == 20
+    assert settings.briefing_time == time(8, 0)
+
+
+def test_reads_briefing_time(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    settings = _load(monkeypatch, tmp_path, JARVIS_BRIEFING_TIME="07:30")
+    assert settings.briefing_time == time(7, 30)
 
 
 def test_reads_claude_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

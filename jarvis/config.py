@@ -1,3 +1,4 @@
+from datetime import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -38,6 +39,8 @@ class Settings(BaseSettings):
     log_dir: Path = Field(default=Path("logs"), validation_alias="JARVIS_LOG_DIR")
     # 本機資料（提醒等）的資料夾；相對路徑以啟動時的目前資料夾為準
     data_dir: Path = Field(default=Path("data"), validation_alias="JARVIS_DATA_DIR")
+    # 早安簡報的時間（本機時間，週一到週五送出），決定紀錄 012
+    briefing_time: time = Field(default=time(8, 0), validation_alias="JARVIS_BRIEFING_TIME")
     # Claude Code 的權限模式（manual、auto 等）；不設定就用 Claude Code 的預設
     claude_permission_mode: str | None = Field(
         default=None, validation_alias="JARVIS_CLAUDE_PERMISSION_MODE"
