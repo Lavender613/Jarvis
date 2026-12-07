@@ -24,7 +24,27 @@
 
 - 程式：隔離帳號同步下來的元件。第一輪實驗發現 `CLAUDE_CONFIG_DIR` 只隔離設定檔與登入資訊，claude.ai 連接器、外掛、skills 仍會載入（見 003「實驗結果」問題 3）。先查 Claude Code 文件（例如 `--strict-mcp-config`、在 `.claude-jarvis\settings.json` 停用外掛），讓 JARVIS 只載入需要的元件，再用 `init` 事件確認。
 - 之後：測 auto mode（重點是複雜唯讀指令還會不會詢問、刪檔怎麼處理）、清空對話與長時間使用。全部測完再決定 003 是否接受、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
-- 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\User\.claude-jarvis` 後執行 `uv run python -m jarvis`。
+- 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`。
+
+## 在另一台電腦開始
+
+clone 不會帶到的東西（例如在家接手時）：
+
+1. 工具：安裝 Git、`uv`、Claude Code；Python 3.12 與 `.venv` 由 `uv sync` 建立。
+2. clone 後在專案資料夾設定作者（不設會用那台電腦的全域身分）：
+   ```powershell
+   git clone https://github.com/Lavender613/Jarvis.git
+   cd Jarvis
+   git config user.name Lavender613
+   git config user.email 199866476+Lavender613@users.noreply.github.com
+   uv sync
+   ```
+3. `.env`：複製 `.env.example`，填入 `JARVIS_MODEL_MAIN=claude-sonnet-5-5`、`JARVIS_MODEL_FAST=claude-haiku-5-5`、`JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis`（API 金鑰目前都沒用到）。
+4. JARVIS 專用的 Claude Code 帳號：不要複製舊電腦的 `.claude-jarvis`（含登入資訊），重新登入：
+   ```powershell
+   $env:CLAUDE_CONFIG_DIR = "C:\Users\<使用者>\.claude-jarvis"; claude
+   ```
+   進去後執行 `/login`。
 
 ## 待決定
 
