@@ -69,5 +69,9 @@ class Brain(ABC):
         """送出一句話，依序產生事件，最後一個一定是 TurnDone。"""
 
     @abstractmethod
+    async def reset(self) -> None:
+        """清空對話上下文，下一輪從新的 session 開始。"""
+
+    @abstractmethod
     async def close(self) -> None:
         """關閉大腦並釋放資源。"""

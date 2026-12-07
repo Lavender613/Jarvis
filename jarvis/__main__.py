@@ -19,6 +19,9 @@ from jarvis.log import TurnRecord, log_event, setup_logging
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
+# 整句完全相符才清空，句子裡只是提到這些字不算
+RESET_WORDS = {"新任務", "重新開始", "new task"}
+_TRAILING_PUNCT = "。！!.?？ "
 
 
 def _timing(fields: dict[str, Any]) -> str:
@@ -91,7 +94,24 @@ class Conversation:
         return decision
 
 
-async def chat(brain: Brain, conversation: Conversation) -> None:
+def reset_reason(text: str, idle_s: float | None, idle_limit_s: float) -> str | None:
+    """判斷送出這句話前要不要清空對話：使用者要求回 user，閒置太久回 idle。"""
+    if text.strip().rstrip(_TRAILING_PUNCT).lower() in RESET_WORDS:
+        return "user"
+    if idle_s is not None and idle_s >= idle_limit_s:
+        return "idle"
+    return None
+
+
+async def _reset(brain: Brain, reason: str) -> None:
+    start = time.perf_counter()
+    await brain.reset()
+    log_event("reset", reason=reason, duration_s=round(time.perf_counter() - start, 3))
+
+
+async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) -> None:
+    # 上一輪結束的時間；開口時才檢查閒置，不另外跑計時器
+    last_turn_end: float | None = None
     while True:
         try:
             text = (await asyncio.to_thread(input, "\n你：")).strip()
@@ -101,6 +121,17 @@ async def chat(brain: Brain, conversation: Conversation) -> None:
             continue
         if text.lower() in EXIT_WORDS:
             return
+
+        idle_s = None if last_turn_end is None else time.monotonic() - last_turn_end
+        reason = reset_reason(text, idle_s, idle_limit_s)
+        if reason is not None:
+            await _reset(brain, reason)
+        if reason == "user":
+            print("JARVIS：（已清空對話）")
+            last_turn_end = time.monotonic()
+            continue
+        if reason == "idle":
+            print("  [閒置太久，已清空對話]")
 
         turn = conversation.turn = TurnRecord(text)
         print("JARVIS：", end="", flush=True)
@@ -122,6 +153,7 @@ async def chat(brain: Brain, conversation: Conversation) -> None:
             raise
         finally:
             conversation.turn = None
+            last_turn_end = time.monotonic()
 
 
 async def run() -> None:
@@ -150,7 +182,7 @@ async def run() -> None:
     await brain.start()
     print(f"已就緒。輸入 exit 離開。日誌：{log_path}")
     try:
-        await chat(brain, conversation)
+        await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
         await brain.close()
         log_event("stop")

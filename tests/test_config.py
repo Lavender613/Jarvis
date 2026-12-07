@@ -12,6 +12,7 @@ def _load(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, **env: str) -> Settin
         "JARVIS_MODEL_MAIN",
         "JARVIS_MODEL_FAST",
         "JARVIS_CLAUDE_CONFIG_DIR",
+        "JARVIS_IDLE_RESET_MINUTES",
     ):
         monkeypatch.delenv(key, raising=False)
     for key, value in env.items():
@@ -27,6 +28,7 @@ def test_defaults_without_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     assert settings.main_model == "claude-sonnet-5-5"
     assert settings.fast_model == "claude-haiku-5-5"
     assert settings.claude_config_dir is None
+    assert settings.idle_reset_minutes == 20
 
 
 def test_reads_claude_config_dir(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from jarvis.__main__ import decide_in_terminal
+from jarvis.__main__ import decide_in_terminal, reset_reason
 from jarvis.brain.base import (
     AskPermission,
     BrainError,
@@ -56,6 +56,14 @@ FAKE_CLAUDE = textwrap.dedent(
             continue
         turn += 1
         text = msg["message"]["content"]
+        if text == "/clear":
+            # 真的 Claude Code 會換新 session、回空字串；這裡把輪數歸零代表清空
+            import os
+            turn = 0
+            failed = bool(os.environ.get("FAKE_CLEAR_FAIL"))
+            out({"type": "result", "subtype": "error_during_execution" if failed else "success",
+                 "is_error": failed, "result": "清空失敗" if failed else ""})
+            continue
         if text == "崩潰":
             print("模擬錯誤", file=sys.stderr, flush=True)
             sys.exit(3)
@@ -386,3 +394,42 @@ def test_terminal_permission_yes_and_no() -> None:
     assert decide_in_terminal(request, _scripted("Y ")).allow
     no = decide_in_terminal(request, _scripted("n"))
     assert not no.allow and no.message
+
+
+async def _turns_with_reset(brain: ClaudeCodeBrain) -> tuple[list[object], list[object]]:
+    await brain.start()
+    try:
+        before = await _collect(brain, "你好")
+        await brain.reset()
+        return before, await _collect(brain, "你好")
+    finally:
+        await brain.close()
+
+
+def test_reset_clears_without_restart(fake_cli: list[str]) -> None:
+    before, after = asyncio.run(_turns_with_reset(ClaudeCodeBrain(command=fake_cli)))
+    assert before[-1] == TurnDone(result="第1輪 init=True", is_error=False, duration_ms=5)
+    # 同一個 process 繼續回答（init 仍為 True），輪數從頭算代表收到了 /clear
+    assert after[-1] == TurnDone(result="第1輪 init=True", is_error=False, duration_ms=5)
+
+
+def test_reset_error_raises(fake_cli: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("FAKE_CLEAR_FAIL", "1")
+    with pytest.raises(BrainError, match="清空失敗"):
+        asyncio.run(_turns_with_reset(ClaudeCodeBrain(command=fake_cli)))
+
+
+def test_reset_reason_user_words_exact_match() -> None:
+    for text in ("新任務", " 重新開始。", "New Task", "新任務！"):
+        assert reset_reason(text, None, 1200) == "user"
+    # 句子裡只是提到不算
+    assert reset_reason("幫我記一個新任務", None, 1200) is None
+    assert reset_reason("你好", None, 1200) is None
+
+
+def test_reset_reason_idle() -> None:
+    assert reset_reason("你好", None, 1200) is None
+    assert reset_reason("你好", 1199, 1200) is None
+    assert reset_reason("你好", 1200, 1200) == "idle"
+    # 閒置又說新任務，只清空一次，算使用者要求
+    assert reset_reason("新任務", 5000, 1200) == "user"

@@ -308,6 +308,12 @@ class ClaudeCodeBrain(Brain):
                     if isinstance(item, TurnDone):
                         return
 
+    async def reset(self) -> None:
+        # 不重啟 process，送 /clear 即可換新 session（決定紀錄 003「清空對話」實驗）
+        async for event in self.ask("/clear"):
+            if isinstance(event, TurnDone) and event.is_error:
+                raise BrainError(f"清空對話失敗：{event.result or '（沒有錯誤訊息）'}")
+
     async def close(self) -> None:
         proc, self._proc = self._proc, None
         if proc is None:
