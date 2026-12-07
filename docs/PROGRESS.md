@@ -26,7 +26,6 @@
 - 實驗：測清空對話。串流模式下送 `/clear` 能否不重啟 process 就清空；不行的話改成重啟，記錄重啟後第一輪多花的秒數（見 003「影響」的實驗清單）。
 - 之後：長時間使用（同一 session 連續多件事後耗時變化、前面任務是否干擾後面）。全部測完再決定 003 是否接受、是否採用 auto mode（刪檔不會詢問，需評估另加確認）、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
-- 測試資料夾 `C:\Users\User\jarvis-autotest` 與回收桶中的 4 個測試檔可刪除。
 
 ## 在另一台電腦開始
 
