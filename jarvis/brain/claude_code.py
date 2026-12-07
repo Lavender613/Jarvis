@@ -29,6 +29,7 @@ from jarvis.brain.base import (
     TurnDone,
 )
 from jarvis.log import log_event
+from jarvis.safety import delete_guard
 from jarvis.tools.server import SERVER_NAME
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
@@ -36,6 +37,7 @@ _LINE_LIMIT = 16 * 1024 * 1024
 _CLOSE_TIMEOUT = 10
 
 SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
+DELETE_GUARD_FILE = Path(delete_guard.__file__).resolve()
 
 STREAM_ARGS = [
     "-p",
@@ -49,10 +51,6 @@ STREAM_ARGS = [
     # 不會以 can_use_tool 送來給 JARVIS 詢問使用者
     "--permission-prompt-tool",
     "stdio",
-    # 隔離帳號同步的元件（決定紀錄 003 實驗結果）：CLAUDE_CONFIG_DIR 只換掉設定資料夾，
-    # claude.ai 連接器、外掛、skills 仍會載入，要靠這份設定關掉
-    "--settings",
-    str(SETTINGS_FILE),
     # 工作資料夾是家目錄時，~/.claude 會被當成「專案層級」設定，使用者自己的
     # ~/.claude/CLAUDE.md 也會載入；不讀 project 層級才能擋掉
     "--setting-sources",
@@ -89,6 +87,19 @@ def mcp_config() -> dict[str, Any]:
     }
 
 
+def claude_settings() -> dict[str, Any]:
+    """傳給 Claude Code 的設定：隔離元件的固定設定，加上刪除把關 hook。"""
+    # 隔離帳號同步的元件（決定紀錄 003 實驗結果）：CLAUDE_CONFIG_DIR 只換掉設定資料夾，
+    # claude.ai 連接器、外掛、skills 仍會載入，要靠這份設定關掉
+    settings: dict[str, Any] = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    # 刪除、覆蓋前一定詢問（決定紀錄 007）；hook 的 Python 路徑每台電腦不同，啟動時才組出來
+    hook = {"type": "command", "command": f'"{sys.executable}" "{DELETE_GUARD_FILE}"'}
+    settings["hooks"] = {
+        "PreToolUse": [{"matcher": "|".join(delete_guard.GUARDED_TOOLS), "hooks": [hook]}],
+    }
+    return settings
+
+
 def default_command(permission_mode: str | None = None) -> list[str]:
     exe = shutil.which("claude")
     if exe is None:
@@ -96,7 +107,8 @@ def default_command(permission_mode: str | None = None) -> list[str]:
     # --strict-mcp-config：只載入 JARVIS 自己的 MCP，不讀使用者或帳號設定的其他 MCP
     mcp = ["--mcp-config", json.dumps(mcp_config()), "--strict-mcp-config"]
     mode = ["--permission-mode", permission_mode] if permission_mode else []
-    return [exe, *STREAM_ARGS, *mcp, *mode]
+    settings = ["--settings", json.dumps(claude_settings())]
+    return [exe, *STREAM_ARGS, *settings, *mcp, *mode]
 
 
 def parse_event(event: dict[str, Any]) -> list[BrainEvent]:

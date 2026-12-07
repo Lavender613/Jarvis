@@ -21,6 +21,7 @@ from jarvis.brain.base import (
 from jarvis.brain.claude_code import (
     SETTINGS_FILE,
     ClaudeCodeBrain,
+    claude_settings,
     default_command,
     init_summary,
     mcp_config,
@@ -162,7 +163,8 @@ def test_default_command_routes_permissions_to_host(monkeypatch: pytest.MonkeyPa
 def test_default_command_isolates_synced_components(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
     command = default_command("auto")
-    assert command[command.index("--settings") + 1] == str(SETTINGS_FILE)
+    settings = json.loads(command[command.index("--settings") + 1])
+    assert settings["disableClaudeAiConnectors"] is True
     assert command[command.index("--setting-sources") + 1] == "user,local"
     i = command.index("--disallowedTools")
     assert command[i + 1 : i + 3] == ["Skill", "Agent"]
@@ -213,6 +215,28 @@ def test_settings_file_disables_synced_components() -> None:
     assert settings["syncClaudeAiPlugins"] is False
     assert settings["syncClaudeAiSkills"] is False
     assert not any(settings["enabledPlugins"].values())
+
+
+def test_settings_register_delete_guard_hook(tmp_path: Path) -> None:
+    """hook 指令要能在別的資料夾執行，看到刪除就回 ask（決定紀錄 007）。"""
+    [entry] = claude_settings()["hooks"]["PreToolUse"]
+    assert entry["matcher"] == "Bash|PowerShell"
+    [hook] = entry["hooks"]
+    payload = {
+        "tool_name": "PowerShell",
+        "tool_input": {"command": "Remove-Item C:\temp\a.txt"},
+        "cwd": str(tmp_path),
+    }
+    out = subprocess.run(
+        hook["command"],
+        shell=True,
+        cwd=tmp_path,
+        input=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    result = json.loads(out.stdout)
+    assert result["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
 def test_builtin_agents_disabled_in_process(fake_cli: list[str]) -> None:
