@@ -13,7 +13,7 @@
 - 一個對話只做一件事。開始前用一兩句話說明打算怎麼做；範圍不清楚就先問。
 - 不在目前 Phase 範圍內的功能不要順手做，記到 `PROGRESS.md` 的「之後再做」。
 - 改到架構、技術選型或資料格式時：新增一份 `docs/decisions/NNN-標題.md`（照 `000-template.md`），必要時同步更新 `PLAN.md`。
-- 收尾時執行 `/wrap-up`，或手動更新 `PROGRESS.md` 並 commit、push。
+- 收尾時執行 `/wrap-up`，或手動更新 `PROGRESS.md` 並 commit。
 
 ## 開發環境
 
