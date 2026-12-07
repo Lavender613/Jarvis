@@ -38,6 +38,8 @@ _CLOSE_TIMEOUT = 10
 
 SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
 DELETE_GUARD_FILE = Path(delete_guard.__file__).resolve()
+# Claude Code 的工作資料夾是家目錄，人設要用絕對路徑（決定紀錄 008）
+PERSONA_FILE = Path(__file__).resolve().parents[2] / "prompts" / "persona.md"
 
 STREAM_ARGS = [
     "-p",
@@ -108,7 +110,12 @@ def default_command(permission_mode: str | None = None) -> list[str]:
     mcp = ["--mcp-config", json.dumps(mcp_config()), "--strict-mcp-config"]
     mode = ["--permission-mode", permission_mode] if permission_mode else []
     settings = ["--settings", json.dumps(claude_settings())]
-    return [exe, *STREAM_ARGS, *settings, *mcp, *mode]
+    # 找不到人設就不啟動，避免在沒有人設的情況下默默跑起來
+    if not PERSONA_FILE.is_file():
+        raise BrainError(f"找不到人設檔：{PERSONA_FILE}")
+    # 接在 Claude Code 預設 system prompt 後面，保留它的工具使用說明（決定紀錄 008）
+    persona = ["--append-system-prompt-file", str(PERSONA_FILE)]
+    return [exe, *STREAM_ARGS, *settings, *persona, *mcp, *mode]
 
 
 def parse_event(event: dict[str, Any]) -> list[BrainEvent]:

@@ -12,7 +12,7 @@
 Phase 0 已完成（細節見 git log 與 003、006）。
 
 - [x] 安全閘道：刪除、覆蓋前一定詢問（2026-12-07，見 007）：PreToolUse hook `jarvis/safety/delete_guard.py`，auto mode 下實測會轉到 JARVIS 詢問
-- [ ] 人設送進 Claude Code（`prompts/persona.md`）
+- [x] 人設送進 Claude Code（2026-12-07，見 008）：`--append-system-prompt-file prompts/persona.md`，實測回答照人設（短句、無 Markdown、時間唸得出來）
 - [ ] 清空對話：`Brain.reset()`（閒置或說「新任務」時送 `/clear`）
 - [ ] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）
 - [ ] 評測：50 條指令工具選對率 ≥ 90%
@@ -22,7 +22,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 
 - 003 已接受（2026-12-07）：使用 auto mode、刪除另加確認（007 已實作）、前台暫不接 API。
 - 006 已接受（2026-12-07）：JARVIS 自訂工具寫在 `jarvis/tools/server.py`（MCP），用 `jarvis_tool("read"|"reversible"|"confirm")` 註冊。
-- 下一個建議做：人設送進 Claude Code，或 `Brain.reset()`。
+- 008 已接受（2026-12-07）：人設用 `--append-system-prompt-file` 接在 Claude Code 預設 prompt 後面；改 `persona.md` 要重啟 JARVIS 才生效。
+- 下一個建議做：`Brain.reset()`。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -66,7 +67,6 @@ clone 不會帶到的東西（例如在家接手時）：
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。006 關掉 tool search 後這些工具會完整載入、每輪內容變多，做白名單時一併處理。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
-- 人設尚未送進 Claude Code：`prompts/persona.md` 目前沒有傳給常駐的 Claude Code（例如 `--append-system-prompt`），實驗都是在沒有人設的情況下跑的。
 - 清空對話實作：`Brain` 加 `reset()`（Claude Code 實作送 `/clear`），閒置 15–30 分鐘或使用者說「新任務」時呼叫（見 003「清空對話」）。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：

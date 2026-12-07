@@ -182,6 +182,25 @@ def test_default_command_loads_only_jarvis_mcp(monkeypatch: pytest.MonkeyPatch) 
     assert command[command.index("--mcp-config") + 2] == "--strict-mcp-config"
 
 
+def test_default_command_appends_persona(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    command = default_command("auto")
+    persona = Path(command[command.index("--append-system-prompt-file") + 1])
+    # 工作資料夾是家目錄，路徑必須是絕對路徑才找得到
+    assert persona.is_absolute()
+    assert persona.read_text(encoding="utf-8").startswith("# JARVIS 人設")
+    assert "--system-prompt" not in command
+
+
+def test_default_command_without_persona_raises(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    monkeypatch.setattr("jarvis.brain.claude_code.PERSONA_FILE", tmp_path / "missing.md")
+    with pytest.raises(BrainError, match="人設"):
+        default_command()
+
+
 def test_mcp_server_starts_from_other_directory(tmp_path: Path) -> None:
     """模擬 Claude Code 在家目錄啟動 server：要能 import jarvis 並列出工具。"""
     server = mcp_config()["mcpServers"]["jarvis"]
