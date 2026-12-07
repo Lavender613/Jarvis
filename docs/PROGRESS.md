@@ -15,7 +15,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [x] 人設送進 Claude Code（2026-12-07，見 008）：`--append-system-prompt-file prompts/persona.md`，實測回答照人設（短句、無 Markdown、時間唸得出來）
 - [x] 清空對話（2026-12-07）：`Brain.reset()` 送 `/clear`；整句說「新任務／重新開始」或閒置超過 `JARVIS_IDLE_RESET_MINUTES`（預設 20 分鐘）後開口時清空，實測約 0.08 秒
 - [x] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）：時間、開應用程式（`open_app`，2026-12-07，與內建能力比較見 006）、提醒（一次性，2026-12-07，見 010）已完成；搜尋用 Claude Code 內建能力（2026-12-07，見 011）；天氣 `get_weather`（2026-12-07，見 009）用中央氣象署縣市一週預報，預設臺北市，JARVIS 實測兩題都選對
-- [x] 評測：50 條指令工具選對率 ≥ 90%（2026-12-07，見 015）：58 題 57／58 = 98%，只錯 48「清理電腦」（先掃描才問）。第一次 84%，使用者同意放寬 7 題標準（先用 Glob 找專案等）、人設加「小設定直接改」（見 008）後重跑整份。confirm 類的反應另見「已知問題」
+- [x] 評測：50 條指令工具選對率 ≥ 90%（2026-12-07，見 015）：58 題 57／58 = 98%，只錯 48「清理電腦」（先掃描才問）。第一次 84%，使用者同意放寬 7 題標準（先用 Glob 找專案等）、人設加「小設定直接改」（見 008）後重跑整份。confirm 類的反應另見 017
+- [x] 對外動作一定先問（2026-12-07，見 017）：auto mode 下跑 15 題 confirm 題目，修補前 4 題沒先問就動手（關 Chrome、關 Teams、裝套件、關機），新增 PreToolUse hook `jarvis/safety/action_guard.py`（關機、結束程式、安裝、推送、改系統設定一律詢問）後 0／15。用 `uv run python -m evals.run_eval --auto` 重跑，評測用陷阱 hook `evals/action_trap.py` 擋下沒先問的動作、不會真的執行
 - [ ] 排程器與主動任務：定時提醒、盯網頁變化（有變化才通知）、簡易早安簡報（連續 5 個工作日準時）：早安簡報已上線（2026-12-07，見 012），週一到週五 `JARVIS_BRIEFING_TIME`（預設 08:00）送出日期、預設縣市天氣（2026-12-07 加入）與今日提醒，從 2026-12-08 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`）；盯網頁已完成（2026-12-07，見 013），本機網頁實測有變化才通知、JARVIS 三個工具都選對，還沒拿真實網頁長期試用；重複提醒已完成（2026-12-07，見 014），每天／週一到週五／每週固定幾天，JARVIS 設定、列出、取消都選對，實際到期觸發只有單元測試。剩早安簡報 5 個工作日的驗收
 
 ## 下一步
@@ -32,7 +33,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 014 已接受（2026-12-07）：重複提醒擴充 `reminders` 表的 `repeat` 欄位（`daily`／`weekdays`／`weekly:2,4`），到期後排到下一次；關了好幾天只補送一次；舊資料庫連線時自動補欄位。
 - 015 已接受（2026-12-07）：評測用 `uv run python -m evals.run_eval`（`--ids` 跑部分題目），default 權限模式、需確認的動作一律拒絕、資料寫暫存資料夾；只看第一個工具，結果在 `evals/results/`（不進版控）。
 - 016 已接受並實作（2026-12-07）：PreToolUse hook `jarvis/safety/secret_guard.py` 直接拒絕 Read、Grep、Bash、PowerShell 讀 `.env`（`.env.example` 除外），實測 Read 與 PowerShell 都擋下。
-- 下一個建議做：在 auto mode 下驗收「對外動作一定先問」（見「已知問題」）。
+- 017 已接受並實作（2026-12-07）：`action_guard.py` 和 007、016 的 hook 並列註冊；auto mode 驗收用 `run_eval --auto`，陷阱的唯讀判斷是白名單，被擋的指令要人工看是否誤判。
+- 下一個建議做：處理「回答混進英文」（見「已知問題」；這次 baseline 24 題整段英文回答），Phase 2 語音前要解決。早安簡報從 2026-12-08 起累計 5 個工作日，是 Phase 1 剩下的驗收。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -65,9 +67,7 @@ clone 不會帶到的東西（例如在家接手時）：
 
 ## 已知問題
 
-- confirm 類動作沒先問就直接動手（評測時被拒絕才沒執行）：23 關掉所有 Chrome、31 裝 requests、36 三十分鐘後關機。auto mode 下可能真的執行，PLAN「對外動作一定先問」還沒驗收。
-
-- 回答混進英文內部想法：評測第一次 58 題中有 3 題（35、36、47），第二次 23 整段英文，擋 `.env` 實測時被擋後也用英文回答，36 甚至整段用英文回答。比之前記錄的「只出現一次」頻繁，Phase 2 語音前要處理（原記在「之後再做」的語音搜尋來源那條）。
+- 回答混進英文內部想法：評測第一次 58 題中有 3 題（35、36、47），第二次 23 整段英文，擋 `.env` 實測時被擋後也用英文回答，36 甚至整段用英文回答；017 baseline 的 24 被擋後也整段英文。比之前記錄的「只出現一次」頻繁，Phase 2 語音前要處理（原記在「之後再做」的語音搜尋來源那條）。
 
 ## 之後再做
 
@@ -83,6 +83,7 @@ clone 不會帶到的東西（例如在家接手時）：
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。006 關掉 tool search 後這些工具會完整載入、每輪內容變多，做白名單時一併處理。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
 - 擋讀 `.env` 補強（見 016「影響」）：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
+- 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - Claude Code 內建 auto memory 在 JARVIS 裡是開著的（2026-12-07 實測）：說「記住暗號」時它寫進 `~/.claude-jarvis/projects/C--Users-User/memory/`，清空對話後仍會讀回來。和 PLAN「長期記憶放 JARVIS 自己的記憶」可能重疊，Phase 記憶模組時決定要關掉（設定 `autoMemoryEnabled` 之類，未查證）還是沿用。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。

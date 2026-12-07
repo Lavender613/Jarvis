@@ -28,6 +28,7 @@ _SHORT_DELETE = re.compile(
 _DELETE_PATTERNS = [
     (re.compile(r"\bRemove-Item\w*\b", re.IGNORECASE), "Remove-Item"),
     (re.compile(r"\bClear-Content\b", re.IGNORECASE), "Clear-Content"),
+    (re.compile(r"\bClear-RecycleBin\b", re.IGNORECASE), "清空資源回收筒"),
     (re.compile(r"\bgit\s+rm\b(?![^;&|\n]*--cached)", re.IGNORECASE), "git rm"),
     (re.compile(r"\bgit\s+clean\b", re.IGNORECASE), "git clean"),
     (re.compile(r"\bfind\b[^;&|\n]*\s-delete\b"), "find -delete"),

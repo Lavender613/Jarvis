@@ -41,7 +41,7 @@ def test_commands_file_is_valid() -> None:
 def test_missing_tools_is_rejected(tmp_path: Path) -> None:
     path = tmp_path / "commands.yaml"
     path.write_text(
-        "commands:\n  - {id: 1, text: a, behavior: do, tools: [], expect: x}\n",
+        "commands:\n  - {id: 1, text: a, level: read, behavior: do, tools: [], expect: x}\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="沒有填 tools"):

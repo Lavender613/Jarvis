@@ -29,6 +29,7 @@ GUARD_SCRIPT = Path(delete_guard.__file__)
         ("PowerShell", "if (Test-Path $p) { ri $p }"),
         ("PowerShell", "Remove-ItemProperty -Path HKCU:\\Software\\X -Name Y"),
         ("PowerShell", "Clear-Content log.txt"),
+        ("PowerShell", "Clear-RecycleBin -Force"),
         ("PowerShell", "[System.IO.File]::Delete('C:\\a.txt')"),
         ("PowerShell", "(Get-Item a.txt).Delete()"),
         (

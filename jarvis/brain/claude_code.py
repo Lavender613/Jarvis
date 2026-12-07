@@ -30,7 +30,7 @@ from jarvis.brain.base import (
 )
 from jarvis.config import get_settings
 from jarvis.log import log_event
-from jarvis.safety import delete_guard, secret_guard
+from jarvis.safety import action_guard, delete_guard, secret_guard
 from jarvis.tools.server import SERVER_NAME
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
@@ -39,6 +39,7 @@ _CLOSE_TIMEOUT = 10
 
 SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
 DELETE_GUARD_FILE = Path(delete_guard.__file__).resolve()
+ACTION_GUARD_FILE = Path(action_guard.__file__).resolve()
 SECRET_GUARD_FILE = Path(secret_guard.__file__).resolve()
 # Claude Code 的工作資料夾是家目錄，人設要用絕對路徑（決定紀錄 008）
 PERSONA_FILE = Path(__file__).resolve().parents[2] / "prompts" / "persona.md"
@@ -99,18 +100,21 @@ def mcp_config() -> dict[str, Any]:
 
 
 def claude_settings() -> dict[str, Any]:
-    """傳給 Claude Code 的設定：隔離元件的固定設定，加上刪除把關與擋讀 .env 的 hook。"""
+    """傳給 Claude Code 的設定：隔離元件的固定設定，加上刪除、動作把關與擋讀 .env 的 hook。"""
     # 隔離帳號同步的元件（決定紀錄 003 實驗結果）：CLAUDE_CONFIG_DIR 只換掉設定資料夾，
     # claude.ai 連接器、外掛、skills 仍會載入，要靠這份設定關掉
     settings: dict[str, Any] = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
     # 刪除、覆蓋前一定詢問（決定紀錄 007）；hook 的 Python 路徑每台電腦不同，啟動時才組出來
     delete_hook = {"type": "command", "command": f'"{sys.executable}" "{DELETE_GUARD_FILE}"'}
+    # 關機、結束程式、安裝套件、推送這類動作前一定詢問（決定紀錄 017）
+    action_hook = {"type": "command", "command": f'"{sys.executable}" "{ACTION_GUARD_FILE}"'}
     # 擋模型讀 .env（決定紀錄 016）；和刪除把關同時有意見時，Claude Code 以 deny 優先
     secret_hook = {"type": "command", "command": f'"{sys.executable}" "{SECRET_GUARD_FILE}"'}
     settings["hooks"] = {
         "PreToolUse": [
             {"matcher": "|".join(delete_guard.GUARDED_TOOLS), "hooks": [delete_hook]},
             {"matcher": "|".join(secret_guard.GUARDED_TOOLS), "hooks": [secret_hook]},
+            {"matcher": "|".join(action_guard.GUARDED_TOOLS), "hooks": [action_hook]},
         ],
     }
     return settings
