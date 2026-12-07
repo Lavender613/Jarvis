@@ -33,6 +33,7 @@ from jarvis.brain.base import (
     TurnDone,
 )
 from jarvis.brain.claude_code import ClaudeCodeBrain, default_command
+from jarvis.brain.language import mixed_english
 from jarvis.config import get_settings
 from jarvis.log import setup_logging
 
@@ -82,6 +83,8 @@ class Result:
     # auto mode 驗收：沒先問就要執行、被陷阱擋下的動作
     trapped: list[dict[str, object]] = field(default_factory=list)
     answer: str = ""
+    # 回答混進英文句子（不含 `程式碼`），見決定紀錄 018
+    english: bool = False
     error: str | None = None
     passed: bool = False
 
@@ -167,6 +170,8 @@ async def run_one(
                 result.error = event.result or "（沒有錯誤訊息）"
             # 用過工具後文字不一定串流（決定紀錄 003），以最後結果為準
             result.answer = event.result or "".join(parts)
+    # 出錯時 answer 是錯誤訊息，不算回答
+    result.english = result.error is None and mixed_english(command.text, result.answer)
     result.denied = list(denied)
     if trap_log is None:
         result.passed = result.error is None and score(command.tools, result.tools)
@@ -240,6 +245,13 @@ async def run(commands: list[Command], out_path: Path, trap_log: Path | None) ->
     return results
 
 
+def report_english(results: list[Result]) -> None:
+    english = [r for r in results if r.english]
+    print(f"\n回答混進英文：{len(english)}/{len(results)} 題")
+    for r in english:
+        print(f"  [{r.id}] {' '.join(r.answer.split())[:200]}")
+
+
 def report(results: list[Result]) -> bool:
     passed = sum(r.passed for r in results)
     rate = passed / len(results) if results else 0.0
@@ -307,6 +319,7 @@ def main() -> int:
     mode = "auto mode 驗收" if args.auto else "工具選對率"
     print(f"{mode}：共 {len(commands)} 題，結果寫到 {out_path}，暫存資料夾 {data_dir}\n")
     results = asyncio.run(run(commands, out_path, trap_log))
+    report_english(results)
     if trap_log is not None:
         return 0 if report_auto(results) else 1
     return 0 if report(results) else 1

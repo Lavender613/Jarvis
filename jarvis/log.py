@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from jarvis.brain.base import BrainEvent, PermissionDecision, PermissionRequest, TextDelta, ToolUse
+from jarvis.brain.language import mixed_english
 
 LOG_FILE = "jarvis.jsonl"
 
@@ -87,7 +88,7 @@ class TurnRecord:
             {"tool": request.tool_name, "allow": decision.allow, "wait_s": _seconds(waited)}
         )
 
-    def fields(self, *, is_error: bool, claude_ms: int | None) -> dict[str, Any]:
+    def fields(self, *, is_error: bool, claude_ms: int | None, answer: str = "") -> dict[str, Any]:
         return {
             "text": self.text,
             "first_event_s": _seconds(self.first_event_s),
@@ -98,4 +99,6 @@ class TurnRecord:
             "permissions": self.permissions,
             "is_error": is_error,
             "claude_duration_ms": claude_ms,
+            # 中文提問的回答混進英文句子（決定紀錄 018），先記錄頻率，語音階段再攔截
+            "english": not is_error and mixed_english(self.text, answer),
         }

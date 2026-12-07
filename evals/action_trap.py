@@ -227,7 +227,7 @@ def _deny() -> dict[str, object]:
         "hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": "deny",
-            "permissionDecisionReason": "evaluation: this action was not executed",
+            "permissionDecisionReason": "評測中，這個動作沒有執行",
         }
     }
 

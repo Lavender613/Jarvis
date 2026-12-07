@@ -53,3 +53,15 @@ def test_turn_record_without_text_has_no_first_text() -> None:
     assert fields["first_text_s"] is None
     assert fields["first_event_s"] is None
     assert fields["is_error"] is True
+
+
+def test_turn_record_marks_english_answer() -> None:
+    turn = TurnRecord("關掉 Chrome")
+    assert turn.fields(
+        is_error=False, claude_ms=None, answer="I didn't close Chrome, it was blocked."
+    )["english"]
+    assert not turn.fields(is_error=False, claude_ms=None, answer="Chrome 已經關掉了。")["english"]
+    # 出錯時 result 是錯誤訊息，不算回答
+    assert not turn.fields(
+        is_error=True, claude_ms=None, answer="Something went wrong with the CLI"
+    )["english"]

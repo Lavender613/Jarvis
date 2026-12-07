@@ -151,7 +151,9 @@ async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) ->
                 elif isinstance(event, ToolUse):
                     print(f"\n  [工具] {event.name} {_summarize(event.input)}", flush=True)
                 elif isinstance(event, TurnDone):
-                    fields = turn.fields(is_error=event.is_error, claude_ms=event.duration_ms)
+                    fields = turn.fields(
+                        is_error=event.is_error, claude_ms=event.duration_ms, answer=event.result
+                    )
                     log_event("turn", **fields)
                     if event.is_error and event.result:
                         print(f"\n錯誤：{event.result}", end="")
