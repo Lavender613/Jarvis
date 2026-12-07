@@ -15,7 +15,7 @@ from typing import Any, Literal, TypeVar
 from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
-from jarvis.config import get_settings
+from jarvis.config import Settings, get_settings, repo_settings
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, Repeat, first_due
 from jarvis.scheduler.watches import (
     DEFAULT_INTERVAL_MIN,
@@ -26,6 +26,7 @@ from jarvis.scheduler.watches import (
     check_url,
     fetch_text,
 )
+from jarvis.tools.weather import SOURCE, fetch_forecast, match_county, parse_forecast
 
 SERVER_NAME = "jarvis"
 
@@ -278,6 +279,35 @@ def cancel_watch(watch_id: int) -> dict[str, Any]:
     if watch is None:
         return {"status": "not_found", "message": f"沒有編號 {watch_id} 的盯網頁項目"}
     return {"status": "cancelled", **_watch_info(watch)}
+
+
+def _weather_settings() -> Settings:
+    # MCP server 的工作資料夾是家目錄，要指定 repo 的 .env 才讀得到授權碼（決定紀錄 009）
+    return repo_settings()
+
+
+@jarvis_tool("read")
+def get_weather(location: str | None = None) -> dict[str, Any]:
+    """查台灣縣市的天氣預報（中央氣象署），從現在起約 7 天、每 12 小時一段：
+    天氣、最高最低溫（攝氏）、降雨機率（%）、舒適度。今天、明天、週末天氣都用這個。
+
+    location 是縣市名稱，例如「臺北市」「台中」「花蓮」；使用者沒說地點就不要給，會用預設縣市。
+    說到鄉鎮區（例如「台北市信義區」）會回傳所屬縣市的預報。
+    「新竹」「嘉義」這種市、縣同名的會回傳 ambiguous 與候選，請問使用者；
+    只支援台灣，國外或對不到的地點回傳 not_found。
+    """
+    settings = _weather_settings()
+    if settings.cwa_api_key is None:
+        raise RuntimeError("還沒設定中央氣象署授權碼：請在 .env 填 JARVIS_CWA_API_KEY")
+    name = location if location and location.strip() else settings.home_location
+    matches = match_county(name)
+    if not matches:
+        return {"status": "not_found", "message": f"「{name}」不是台灣的縣市，目前只能查台灣"}
+    if len(matches) > 1:
+        return {"status": "ambiguous", "candidates": matches}
+    [county] = matches
+    data = fetch_forecast(county, settings.cwa_api_key.get_secret_value())
+    return {"location": county, "source": SOURCE, "periods": parse_forecast(data, county)}
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@ from pathlib import Path
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# repo 根目錄的 .env；MCP server 的工作資料夾是家目錄，要用絕對路徑才讀得到
+REPO_ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
+
 
 class Settings(BaseSettings):
     """全域設定，從環境變數與 `.env` 讀取（欄位對應 `.env.example`）。"""
@@ -45,6 +48,19 @@ class Settings(BaseSettings):
     claude_permission_mode: str | None = Field(
         default=None, validation_alias="JARVIS_CLAUDE_PERMISSION_MODE"
     )
+    # 中央氣象署開放資料的授權碼（決定紀錄 009）
+    cwa_api_key: SecretStr | None = Field(default=None, validation_alias="JARVIS_CWA_API_KEY")
+    # 查天氣沒指定地點時用的縣市
+    home_location: str = Field(default="臺北市", validation_alias="JARVIS_HOME_LOCATION")
+
+
+class _RepoSettings(Settings):
+    model_config = SettingsConfigDict(env_file=REPO_ENV_FILE)
+
+
+def repo_settings() -> Settings:
+    """不論目前資料夾在哪，都讀 repo 根目錄的 .env（給工作資料夾是家目錄的 MCP server 用）。"""
+    return _RepoSettings()
 
 
 @lru_cache
