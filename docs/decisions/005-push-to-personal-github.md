@@ -37,3 +37,11 @@
 - `CLAUDE.md`、`PLAN.md` 的「開發環境」改為推到個人 GitHub。
 - 推送前要確認公司對在公司電腦上開發個人專案的規定。
 - 之後若改成 public repo，要再檢查一次歷史中沒有機密與個人資訊。
+
+## 執行紀錄（2026-12-07）
+
+- 遠端：`https://github.com/Lavender613/Jarvis.git`，已推送 `main`。
+- 本機留有改寫前的備份分支 `backup-before-author-rewrite`（未推送）。
+- 認證：Windows 認證管理員原本存著公司帳號，而且瀏覽器登入的也是公司帳號，直接推送會用到公司帳號（403）。解法只設在這個 repo：
+  - remote 網址帶上使用者名稱 `https://Lavender613@github.com/...`，讓認證管理員分開存個人帳號。
+  - `credential.gitHubAuthModes=device`，用裝置碼登入；在無痕視窗用個人帳號授權。
