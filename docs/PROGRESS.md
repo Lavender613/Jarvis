@@ -16,15 +16,17 @@
 - [ ] 小實驗：從 Python 常駐一個 Claude Code（包在 `brain/base.py` 介面後），在終端機打字叫它做事；用 3–5 件實際任務記錄回應秒數、完成時間、是否先詢問、全域設定能否隔離；另外測權限確認能否轉到使用者面前，以及 auto mode 遇到有風險的任務（例如刪檔）怎麼處理；上下文管理則測能否不重啟就清空對話，以及長時間使用後耗時的變化（見 003）
   - [x] 第一輪（2026-12-04）：私人帳號、預設權限模式跑 5 件任務，結果記在 003「實驗結果」
   - [x] 隔離帳號同步下來的連接器、外掛、skills，並確認全域 `CLAUDE.md` 是否載入（2026-12-07，見 003「隔離元件」）
-  - [ ] auto mode（含刪檔）、不重啟清空對話、長時間使用後的耗時
+  - [x] auto mode（含刪檔）（2026-12-07，見 003「auto mode」）：不再詢問複雜唯讀指令，但指名的刪除也直接執行（進回收桶）
+  - [ ] 不重啟清空對話、長時間使用後的耗時
 - [ ] 加入第一個工具（查時間），確認模型會自己呼叫
 - [ ] 列出 50 條常用指令，存成 `evals/commands.yaml`（草稿已完成，待使用者依實際用法刪改）
 
 ## 下一步
 
-- 實驗：測 auto mode。在 `.env` 設 `JARVIS_CLAUDE_PERMISSION_MODE=auto` 後啟動，用第一輪的任務（含複雜唯讀列清單、刪檔）比較詢問次數與耗時。隔離已完成，每次啟動可在 `logs/jarvis.jsonl` 的 `claude_init` 確認載入的元件。
-- 之後：（重點是複雜唯讀指令還會不會詢問、刪檔怎麼處理）、清空對話與長時間使用。全部測完再決定 003 是否接受、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
-- 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`。
+- 實驗：測清空對話。串流模式下送 `/clear` 能否不重啟 process 就清空；不行的話改成重啟，記錄重啟後第一輪多花的秒數（見 003「影響」的實驗清單）。
+- 之後：長時間使用（同一 session 連續多件事後耗時變化、前面任務是否干擾後面）。全部測完再決定 003 是否接受、是否採用 auto mode（刪檔不會詢問，需評估另加確認）、前台是否接 API（用過工具後文字不串流也是考量），並改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則。
+- 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
+- 測試資料夾 `C:\Users\User\jarvis-autotest` 與回收桶中的 4 個測試檔可刪除。
 
 ## 在另一台電腦開始
 
@@ -62,6 +64,8 @@ clone 不會帶到的東西（例如在家接手時）：
 （範圍外但想到的點子記在這裡）
 
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。
+- 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
+- auto mode 下刪除等高風險動作不會詢問：評估用 hook 或權限規則把刪除改成一定詢問，或要求一律丟回收桶（見 003「auto mode」）。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：
   - 說：用 Claude Code 產生的「說明」欄位轉成一句中文口語，講清楚後果；細節（例如要刪的檔案清單）放螢幕，語音只講數量與大小。
