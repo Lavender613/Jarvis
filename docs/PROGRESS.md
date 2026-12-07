@@ -14,7 +14,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [x] 安全閘道：刪除、覆蓋前一定詢問（2026-12-07，見 007）：PreToolUse hook `jarvis/safety/delete_guard.py`，auto mode 下實測會轉到 JARVIS 詢問
 - [x] 人設送進 Claude Code（2026-12-07，見 008）：`--append-system-prompt-file prompts/persona.md`，實測回答照人設（短句、無 Markdown、時間唸得出來）
 - [x] 清空對話（2026-12-07）：`Brain.reset()` 送 `/clear`；整句說「新任務／重新開始」或閒置超過 `JARVIS_IDLE_RESET_MINUTES`（預設 20 分鐘）後開口時清空，實測約 0.08 秒
-- [ ] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）：時間、開應用程式（`open_app`，2026-12-07，與內建能力比較見 006）已完成；天氣暫緩，改用中央氣象署開放資料、預設台北市（見 009），等金鑰申請好再做
+- [ ] 前 5 個工具（時間、天氣、搜尋、開應用程式、提醒）：時間、開應用程式（`open_app`，2026-12-07，與內建能力比較見 006）、提醒（一次性，2026-12-07，見 010；Windows 通知畫面待目視確認）已完成；天氣暫緩，改用中央氣象署開放資料、預設台北市（見 009），等金鑰申請好再做
 - [ ] 評測：50 條指令工具選對率 ≥ 90%
 - [ ] 排程器與主動任務：定時提醒、盯網頁變化（有變化才通知）、簡易早安簡報（連續 5 個工作日準時）
 
@@ -24,7 +24,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 006 已接受（2026-12-07）：JARVIS 自訂工具寫在 `jarvis/tools/server.py`（MCP），用 `jarvis_tool("read"|"reversible"|"confirm")` 註冊。
 - 008 已接受（2026-12-07）：人設用 `--append-system-prompt-file` 接在 Claude Code 預設 prompt 後面；改 `persona.md` 要重啟 JARVIS 才生效。
 - 009 已接受（2026-12-07）：天氣改用中央氣象署開放資料（Open-Meteo 預報主機在目前網路連不上、中文地名不可靠）。
-- 下一個建議做：提醒工具（可與排程器一起做），或先實測搜尋用內建 WebSearch 是否就夠；天氣等金鑰。
+- 010 已接受（2026-12-07）：提醒存在 `JARVIS_DATA_DIR/jarvis.db`（SQLite），MCP 工具寫入、主程式每 5 秒檢查並通知（終端機＋Windows 通知）。
+- 下一個建議做：實測搜尋用內建 WebSearch 是否就夠，或開始做排程器（重複提醒、早安簡報）；天氣等金鑰。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -63,6 +64,8 @@ clone 不會帶到的東西（例如在家接手時）：
 ## 之後再做
 
 （範圍外但想到的點子記在這裡）
+
+- 重複提醒（「每天八點提醒我…」）：跟排程器、早安簡報一起做，沿用 010 的 `jarvis.db`。
 
 - 依實際用法調整評測集：日誌的 `turn` 事件已記錄使用者說的話（`text`），用一段時間後統計最常叫 JARVIS 做的事，刪掉 `evals/commands.yaml` 中沒在用的、補上常用的；目前缺主動任務（盯網頁、早安簡報）的題目。
 

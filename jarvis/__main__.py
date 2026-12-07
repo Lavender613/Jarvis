@@ -1,5 +1,6 @@
 import asyncio
 import json
+import subprocess
 import time
 from collections.abc import Callable
 from typing import Any
@@ -16,6 +17,8 @@ from jarvis.brain.base import (
 from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
+from jarvis.scheduler.notify import show_toast
+from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
@@ -156,6 +159,28 @@ async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) ->
             last_turn_end = time.monotonic()
 
 
+def notify_reminder(reminder: Reminder, missed: bool, toast: Callable[[str, str], None]) -> None:
+    """提醒到期：印在終端機並跳 Windows 通知。"""
+    due = reminder.due_local.strftime("%m/%d %H:%M" if missed else "%H:%M")
+    label = f"錯過的提醒，原定 {due}" if missed else f"提醒 {due}"
+    print(f"\n  [{label}] {reminder.message}", flush=True)
+    try:
+        toast(f"JARVIS {label}", reminder.message)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+        # 終端機已經印出提醒，通知失敗只回報、不中斷對話
+        log_event("toast_failed", id=reminder.id, error=str(err))
+        print(f"  [Windows 通知失敗：{err}]", flush=True)
+
+
+def _watcher_stopped(task: asyncio.Task[None]) -> None:
+    if task.cancelled():
+        return
+    err = task.exception()
+    if err is not None:
+        log_event("reminder_watcher_failed", error=repr(err))
+        print(f"\n  [提醒功能停止運作：{err!r}，重新啟動 JARVIS 才會恢復]", flush=True)
+
+
 async def run() -> None:
     settings = get_settings()
     log_path = setup_logging(settings.log_dir)
@@ -181,9 +206,15 @@ async def run() -> None:
     )
     await brain.start()
     print(f"已就緒。輸入 exit 離開。日誌：{log_path}")
+    store = ReminderStore(settings.data_dir / DB_FILE)
+    watcher = asyncio.create_task(
+        watch_reminders(store, lambda r, missed: notify_reminder(r, missed, show_toast))
+    )
+    watcher.add_done_callback(_watcher_stopped)
     try:
         await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
+        watcher.cancel()
         await brain.close()
         log_event("stop")
 

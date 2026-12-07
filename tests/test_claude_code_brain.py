@@ -433,3 +433,9 @@ def test_reset_reason_idle() -> None:
     assert reset_reason("你好", 1200, 1200) == "idle"
     # 閒置又說新任務，只清空一次，算使用者要求
     assert reset_reason("新任務", 5000, 1200) == "user"
+
+
+def test_mcp_config_passes_absolute_data_dir() -> None:
+    # MCP server 的工作資料夾是家目錄，要拿到絕對路徑才會和主程式用同一個資料庫
+    env = mcp_config()["mcpServers"]["jarvis"]["env"]
+    assert Path(env["JARVIS_DATA_DIR"]).is_absolute()

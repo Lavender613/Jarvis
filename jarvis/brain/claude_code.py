@@ -28,6 +28,7 @@ from jarvis.brain.base import (
     ToolUse,
     TurnDone,
 )
+from jarvis.config import get_settings
 from jarvis.log import log_event
 from jarvis.safety import delete_guard
 from jarvis.tools.server import SERVER_NAME
@@ -77,13 +78,20 @@ def mcp_config() -> dict[str, Any]:
     """JARVIS 自訂工具的 MCP 設定（決定紀錄 006）。"""
     # Claude Code 的工作資料夾是家目錄，專案又沒有打包安裝，要靠 PYTHONPATH 才找得到 jarvis
     repo_root = Path(__file__).resolve().parents[2]
+    # MCP server 的工作資料夾是家目錄、讀不到 repo 的 .env，資料夾要用絕對路徑傳給它，
+    # 提醒才會和主程式寫在同一個資料庫（決定紀錄 010）
+    data_dir = get_settings().data_dir.resolve()
     return {
         "mcpServers": {
             SERVER_NAME: {
                 "type": "stdio",
                 "command": sys.executable,
                 "args": ["-m", "jarvis.tools.server"],
-                "env": {"PYTHONPATH": str(repo_root), "PYTHONUTF8": "1"},
+                "env": {
+                    "PYTHONPATH": str(repo_root),
+                    "PYTHONUTF8": "1",
+                    "JARVIS_DATA_DIR": str(data_dir),
+                },
             }
         }
     }

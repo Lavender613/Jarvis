@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     )
     # 結構化 JSON 日誌的資料夾（相對路徑以啟動時的目前資料夾為準）
     log_dir: Path = Field(default=Path("logs"), validation_alias="JARVIS_LOG_DIR")
+    # 本機資料（提醒等）的資料夾；相對路徑以啟動時的目前資料夾為準
+    data_dir: Path = Field(default=Path("data"), validation_alias="JARVIS_DATA_DIR")
     # Claude Code 的權限模式（manual、auto 等）；不設定就用 Claude Code 的預設
     claude_permission_mode: str | None = Field(
         default=None, validation_alias="JARVIS_CLAUDE_PERMISSION_MODE"
