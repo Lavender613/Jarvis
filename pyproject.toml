@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "J.A.R.V.I.S. 個人 AI 助手"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "mcp>=2.3.0",
     "pydantic-settings>=2.16.3",
 ]
 

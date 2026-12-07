@@ -11,6 +11,7 @@ import asyncio
 import json
 import os
 import shutil
+import sys
 from collections import deque
 from collections.abc import AsyncIterator, Sequence
 from pathlib import Path
@@ -28,6 +29,7 @@ from jarvis.brain.base import (
     TurnDone,
 )
 from jarvis.log import log_event
+from jarvis.tools.server import SERVER_NAME
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
 _LINE_LIMIT = 16 * 1024 * 1024
@@ -63,16 +65,38 @@ STREAM_ARGS = [
 # 關掉內建子代理（general-purpose、Explore 等），只在 -p 模式有效
 ISOLATION_ENV = {"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1"}
 
+# MCP 工具預設延後載入，模型要先 ToolSearch 才能呼叫，實測時都改用 shell 查時間；
+# 關掉後 JARVIS 的工具會一開始就完整載入，模型會自己選用（決定紀錄 006）
+TOOL_SEARCH_ENV = {"ENABLE_TOOL_SEARCH": "false"}
+
 # init 事件中要記進日誌的元件清單
 _INIT_FIELDS = ("mcp_servers", "plugins", "skills", "agents", "tools")
+
+
+def mcp_config() -> dict[str, Any]:
+    """JARVIS 自訂工具的 MCP 設定（決定紀錄 006）。"""
+    # Claude Code 的工作資料夾是家目錄，專案又沒有打包安裝，要靠 PYTHONPATH 才找得到 jarvis
+    repo_root = Path(__file__).resolve().parents[2]
+    return {
+        "mcpServers": {
+            SERVER_NAME: {
+                "type": "stdio",
+                "command": sys.executable,
+                "args": ["-m", "jarvis.tools.server"],
+                "env": {"PYTHONPATH": str(repo_root), "PYTHONUTF8": "1"},
+            }
+        }
+    }
 
 
 def default_command(permission_mode: str | None = None) -> list[str]:
     exe = shutil.which("claude")
     if exe is None:
         raise BrainError("找不到 claude 指令，請先安裝 Claude Code 並確認在 PATH 上")
+    # --strict-mcp-config：只載入 JARVIS 自己的 MCP，不讀使用者或帳號設定的其他 MCP
+    mcp = ["--mcp-config", json.dumps(mcp_config()), "--strict-mcp-config"]
     mode = ["--permission-mode", permission_mode] if permission_mode else []
-    return [exe, *STREAM_ARGS, *mode]
+    return [exe, *STREAM_ARGS, *mcp, *mode]
 
 
 def parse_event(event: dict[str, Any]) -> list[BrainEvent]:
@@ -155,7 +179,7 @@ class ClaudeCodeBrain(Brain):
         command = (
             self._command if self._command is not None else default_command(self._permission_mode)
         )
-        env = {**os.environ, **ISOLATION_ENV}
+        env = {**os.environ, **ISOLATION_ENV, **TOOL_SEARCH_ENV}
         if self._config_dir is not None:
             # 資料夾不存在代表還沒在這個設定資料夾登入過，直接啟動會卡在未登入的錯誤
             if not self._config_dir.is_dir():

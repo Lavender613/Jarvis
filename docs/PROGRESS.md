@@ -19,13 +19,14 @@
   - [x] auto mode（含刪檔）（2026-12-07，見 003「auto mode」）：不再詢問複雜唯讀指令，但指名的刪除也直接執行（進回收桶）
   - [x] 不重啟清空對話（2026-12-07，見 003「清空對話」）：送 `/clear` 即可，約 0.1 秒、不耗額度；重啟 process 約多 1 秒
   - [x] 長時間使用後的耗時（2026-12-07，見 003「長時間使用」）：20 輪、約 5 萬 token 內不變慢、無干擾，用量隨長度增加
-- [ ] 加入第一個工具（查時間），確認模型會自己呼叫
+- [x] 加入第一個工具（查時間），確認模型會自己呼叫（2026-12-07，見 006）：JARVIS 自訂 MCP server 的 `get_time`；需關掉 tool search，模型才會自己選用，否則改用 shell
 - [ ] 列出 50 條常用指令，存成 `evals/commands.yaml`（草稿已完成，待使用者依實際用法刪改）
 
 ## 下一步
 
 - 003 已接受（2026-12-07）：使用 auto mode、刪除另加確認、前台暫不接 API。
-- Phase 0 剩下：加入第一個工具（查時間），確認模型會自己呼叫；以及由使用者刪改 `evals/commands.yaml`。003 之後大腦改用 Claude Code 內建工具，「第一個工具」的做法要先重新定義（例如改成 JARVIS 自訂的 MCP 工具），開始前先確認。
+- 006 已接受（2026-12-07）：JARVIS 自訂工具寫在 `jarvis/tools/server.py`（MCP），用 `jarvis_tool("read"|"reversible"|"confirm")` 註冊。
+- Phase 0 只剩：由使用者刪改 `evals/commands.yaml`。完成後進入 Phase 1。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
 ## 在另一台電腦開始
@@ -63,7 +64,7 @@ clone 不會帶到的東西（例如在家接手時）：
 
 （範圍外但想到的點子記在這裡）
 
-- 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。
+- 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。006 關掉 tool search 後這些工具會完整載入、每輪內容變多，做白名單時一併處理。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
 - **刪除另加確認（已決定要做）**：auto mode 下指名的刪除不會詢問，JARVIS 要另外把關，執行前一定詢問；評估 hook 或權限規則，做法定案時另寫決定紀錄（見 003「決定」）。
 - 人設尚未送進 Claude Code：`prompts/persona.md` 目前沒有傳給常駐的 Claude Code（例如 `--append-system-prompt`），實驗都是在沒有人設的情況下跑的。

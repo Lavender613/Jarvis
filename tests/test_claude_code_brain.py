@@ -1,5 +1,7 @@
 import asyncio
 import json
+import os
+import subprocess
 import sys
 import textwrap
 from pathlib import Path
@@ -21,6 +23,7 @@ from jarvis.brain.claude_code import (
     ClaudeCodeBrain,
     default_command,
     init_summary,
+    mcp_config,
     parse_event,
 )
 
@@ -165,6 +168,43 @@ def test_default_command_isolates_synced_components(monkeypatch: pytest.MonkeyPa
     assert command[i + 1 : i + 3] == ["Skill", "Agent"]
     # 權限模式接在後面，不會被 --disallowedTools 當成要停用的工具
     assert command[command.index("--permission-mode") + 1] == "auto"
+
+
+def test_default_command_loads_only_jarvis_mcp(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    command = default_command("auto")
+    config = json.loads(command[command.index("--mcp-config") + 1])
+    assert list(config["mcpServers"]) == ["jarvis"]
+    assert "--strict-mcp-config" in command
+    # --mcp-config 可接多個值，後面要緊接其他參數，避免吃掉權限模式
+    assert command[command.index("--mcp-config") + 2] == "--strict-mcp-config"
+
+
+def test_mcp_server_starts_from_other_directory(tmp_path: Path) -> None:
+    """模擬 Claude Code 在家目錄啟動 server：要能 import jarvis 並列出工具。"""
+    server = mcp_config()["mcpServers"]["jarvis"]
+    script = textwrap.dedent(
+        """
+        import asyncio
+        from jarvis.tools.server import server
+        print([t.name for t in asyncio.run(server.list_tools())])
+        """
+    )
+    out = subprocess.run(
+        [server["command"], "-c", script],
+        cwd=tmp_path,
+        env={**os.environ, **server["env"]},
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert "get_time" in out.stdout
+
+
+def test_tool_search_disabled_in_process(fake_cli: list[str]) -> None:
+    brain = ClaudeCodeBrain(command=fake_cli)
+    [events] = asyncio.run(_run_turns(brain, "環境:ENABLE_TOOL_SEARCH"))
+    assert events[-1] == TurnDone(result="false", is_error=False, duration_ms=None)
 
 
 def test_settings_file_disables_synced_components() -> None:
