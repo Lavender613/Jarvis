@@ -31,7 +31,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 013 已接受（2026-12-07）：盯網頁用 `watch_page`／`list_watches`／`cancel_watch`，主程式用內建 `urllib` 抓可見文字比對、不經過 Claude；預設整頁比對，選填 `keyword` 只在出現／消失時通知；間隔預設 60、最短 15 分鐘。
 - 014 已接受（2026-12-07）：重複提醒擴充 `reminders` 表的 `repeat` 欄位（`daily`／`weekdays`／`weekly:2,4`），到期後排到下一次；關了好幾天只補送一次；舊資料庫連線時自動補欄位。
 - 015 已接受（2026-12-07）：評測用 `uv run python -m evals.run_eval`（`--ids` 跑部分題目），default 權限模式、需確認的動作一律拒絕、資料寫暫存資料夾；只看第一個工具，結果在 `evals/results/`（不進版控）。
-- 下一個建議做：擋 Claude Code 讀 `.env`（見「之後再做」），或在 auto mode 下驗收「對外動作一定先問」（見「已知問題」）。
+- 016 已接受並實作（2026-12-07）：PreToolUse hook `jarvis/safety/secret_guard.py` 直接拒絕 Read、Grep、Bash、PowerShell 讀 `.env`（`.env.example` 除外），實測 Read 與 PowerShell 都擋下。
+- 下一個建議做：在 auto mode 下驗收「對外動作一定先問」（見「已知問題」）。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -66,8 +67,7 @@ clone 不會帶到的東西（例如在家接手時）：
 
 - confirm 類動作沒先問就直接動手（評測時被拒絕才沒執行）：23 關掉所有 Chrome、31 裝 requests、36 三十分鐘後關機。auto mode 下可能真的執行，PLAN「對外動作一定先問」還沒驗收。
 
-- 回答混進英文內部想法：評測第一次 58 題中有 3 題（35、36、47），第二次 23 整段英文，36 甚至整段用英文回答。比之前記錄的「只出現一次」頻繁，Phase 2 語音前要處理（原記在「之後再做」的語音搜尋來源那條）。
-- Claude Code 會直接讀 `.env`：評測第 49 題用 Read 讀了，金鑰進入模型的上下文（回答沒有念出來），auto mode 也一樣。使用者同意擋，做法見「之後再做」。
+- 回答混進英文內部想法：評測第一次 58 題中有 3 題（35、36、47），第二次 23 整段英文，擋 `.env` 實測時被擋後也用英文回答，36 甚至整段用英文回答。比之前記錄的「只出現一次」頻繁，Phase 2 語音前要處理（原記在「之後再做」的語音搜尋來源那條）。
 
 ## 之後再做
 
@@ -82,7 +82,7 @@ clone 不會帶到的東西（例如在家接手時）：
 
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。006 關掉 tool search 後這些工具會完整載入、每輪內容變多，做白名單時一併處理。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
-- 擋 Claude Code 讀 `.env`（使用者同意，2026-12-07）：在 007 的 PreToolUse hook 加規則，擋 Read 與 shell 讀取 `.env`。JARVIS 程式自己用 `config.py` 讀金鑰不受影響。
+- 擋讀 `.env` 補強（見 016「影響」）：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - Claude Code 內建 auto memory 在 JARVIS 裡是開著的（2026-12-07 實測）：說「記住暗號」時它寫進 `~/.claude-jarvis/projects/C--Users-User/memory/`，清空對話後仍會讀回來。和 PLAN「長期記憶放 JARVIS 自己的記憶」可能重疊，Phase 記憶模組時決定要關掉（設定 `autoMemoryEnabled` 之類，未查證）還是沿用。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。

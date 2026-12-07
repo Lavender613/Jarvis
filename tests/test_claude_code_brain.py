@@ -246,7 +246,7 @@ def test_settings_file_disables_synced_components() -> None:
 
 def test_settings_register_delete_guard_hook(tmp_path: Path) -> None:
     """hook 指令要能在別的資料夾執行，看到刪除就回 ask（決定紀錄 007）。"""
-    [entry] = claude_settings()["hooks"]["PreToolUse"]
+    [entry, _] = claude_settings()["hooks"]["PreToolUse"]
     assert entry["matcher"] == "Bash|PowerShell"
     [hook] = entry["hooks"]
     payload = {
@@ -264,6 +264,24 @@ def test_settings_register_delete_guard_hook(tmp_path: Path) -> None:
     )
     result = json.loads(out.stdout)
     assert result["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_settings_register_secret_guard_hook(tmp_path: Path) -> None:
+    """hook 指令要能在別的資料夾執行，讀 .env 就回 deny（決定紀錄 016）。"""
+    [_, entry] = claude_settings()["hooks"]["PreToolUse"]
+    assert entry["matcher"] == "Read|Grep|Bash|PowerShell"
+    [hook] = entry["hooks"]
+    payload = {"tool_name": "Read", "tool_input": {"file_path": "C:\\jarvis\\.env"}}
+    out = subprocess.run(
+        hook["command"],
+        shell=True,
+        cwd=tmp_path,
+        input=json.dumps(payload).encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    result = json.loads(out.stdout)
+    assert result["hookSpecificOutput"]["permissionDecision"] == "deny"
 
 
 def test_builtin_agents_disabled_in_process(fake_cli: list[str]) -> None:

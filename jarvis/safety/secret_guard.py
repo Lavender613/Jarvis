@@ -1,0 +1,81 @@
+"""擋 Claude Code 讀 `.env`：PreToolUse hook（決定紀錄 016）。
+
+金鑰只該由 JARVIS 自己的程式（`jarvis/config.py`）讀取，模型沒有理由看到。Read、Grep 指到
+`.env`，或 Bash、PowerShell 指令裡出現 `.env` 檔名時，直接回 "deny"，不轉問使用者。
+
+和 delete_guard 一樣由 Claude Code 直接用檔案路徑執行，只能用標準函式庫。
+用字面比對，做不到完整：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
+"""
+
+import json
+import re
+import sys
+
+GUARDED_TOOLS = ("Read", "Grep", "Bash", "PowerShell")
+
+# 和 .gitignore 一致：.env 與 .env.* 都是機密，只有 .env.example 不是
+_ALLOWED_SUFFIXES = {"example"}
+# 前後不能接檔名字元，避免誤判 os.environ、prod.env、.envrc 這類字
+_ENV_NAME = re.compile(r"(?<![\w.-])\.env(?:\.([\w.-]+))?(?![\w-])", re.IGNORECASE)
+
+REASON = ".env 存放 API 金鑰，JARVIS 不讓模型讀取；需要設定值時請使用者自己打開檔案查看"
+
+
+def _mentions_secret(text: str) -> bool:
+    for match in _ENV_NAME.finditer(text):
+        suffix = match.group(1)
+        if suffix is None or suffix.lower().rstrip(".") not in _ALLOWED_SUFFIXES:
+            return True
+    return False
+
+
+def check(tool_name: str, tool_input: dict[str, object]) -> bool:
+    """要擋下時回傳 True。"""
+    if tool_name not in GUARDED_TOOLS:
+        return False
+    if tool_name == "Read":
+        fields = ("file_path",)
+    elif tool_name == "Grep":
+        fields = ("path", "glob")
+    else:
+        fields = ("command",)
+    return any(
+        isinstance(value, str) and _mentions_secret(value)
+        for value in (tool_input.get(f) for f in fields)
+    )
+
+
+def _deny(reason: str) -> dict[str, object]:
+    return {
+        "hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": reason,
+        }
+    }
+
+
+def decide(payload: dict[str, object]) -> dict[str, object] | None:
+    """依 hook 輸入決定要不要擋下；None 代表不表示意見。"""
+    tool_input = payload.get("tool_input")
+    if not isinstance(tool_input, dict):
+        return None
+    return _deny(REASON) if check(str(payload.get("tool_name", "")), tool_input) else None
+
+
+def main() -> None:
+    try:
+        # Windows 上 stdin 預設是系統編碼（cp950），Claude Code 送的是 UTF-8
+        payload = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+        result = decide(payload)
+    except Exception as err:
+        # 判斷失敗時寧可擋下，不放行
+        print(f"secret_guard 無法判斷：{err!r}", file=sys.stderr)
+        result = _deny(f"JARVIS 金鑰把關無法判斷這個動作（{type(err).__name__}），已擋下")
+    if result is not None:
+        # 保持 ASCII 輸出，不受 Windows 主控台編碼影響
+        print(json.dumps(result))
+
+
+if __name__ == "__main__":
+    main()
