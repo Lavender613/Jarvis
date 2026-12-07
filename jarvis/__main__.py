@@ -23,6 +23,7 @@ from jarvis.scheduler.briefing import compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
+from jarvis.scheduler.watches import Watch, WatchStore, watch_pages
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
@@ -193,6 +194,19 @@ def notify_briefing(
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
         # 終端機已經印出簡報，通知失敗只回報、不中斷對話
         log_event("toast_failed", job=BRIEFING_JOB, error=str(err))
+        print(f"  [Windows 通知失敗：{err}]", flush=True)
+
+
+def notify_watch(watch: Watch, change: str, toast: Callable[[str, str], None]) -> None:
+    """盯的網頁有變化（或連續抓不到）：印在終端機並跳 Windows 通知。"""
+    title = f"網頁變化：{watch.label}"
+    print(f"\n  [{title}] {change}\n  {watch.url}", flush=True)
+    try:
+        toast(f"JARVIS {title}", change)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+        # 終端機已經印出變化，通知失敗只回報、不中斷對話
+        log_event("toast_failed", watch_id=watch.id, error=str(err))
+        print(f"  [Windows 通知失敗：{err}]", flush=True)
 
 
 def _watcher_stopped(kind: str, label: str) -> Callable[[asyncio.Task[None]], None]:
@@ -246,11 +260,19 @@ async def run() -> None:
         )
     )
     briefing.add_done_callback(_watcher_stopped("briefing", "早安簡報"))
+    pages = asyncio.create_task(
+        watch_pages(
+            WatchStore(settings.data_dir / DB_FILE),
+            lambda watch, change: notify_watch(watch, change, show_toast),
+        )
+    )
+    pages.add_done_callback(_watcher_stopped("page", "盯網頁功能"))
     try:
         await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
         watcher.cancel()
         briefing.cancel()
+        pages.cancel()
         await brain.close()
         log_event("stop")
 

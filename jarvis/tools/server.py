@@ -17,6 +17,15 @@ from mcp.types import ToolAnnotations
 
 from jarvis.config import get_settings
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore
+from jarvis.scheduler.watches import (
+    DEFAULT_INTERVAL_MIN,
+    MIN_INTERVAL_MIN,
+    THIN_TEXT_CHARS,
+    Watch,
+    WatchStore,
+    check_url,
+    fetch_text,
+)
 
 SERVER_NAME = "jarvis"
 
@@ -162,6 +171,68 @@ def cancel_reminder(reminder_id: int) -> dict[str, Any]:
     if reminder is None:
         return {"status": "not_found", "message": f"沒有編號 {reminder_id} 的待提醒項目"}
     return {"status": "cancelled", **_reminder_info(reminder)}
+
+
+def _watch_store() -> WatchStore:
+    return WatchStore(get_settings().data_dir / DB_FILE)
+
+
+def _watch_info(watch: Watch) -> dict[str, Any]:
+    # 不回傳網頁內容：網頁文字只拿來比對，不讓它進到模型的上下文
+    info: dict[str, Any] = {
+        "id": watch.id,
+        "label": watch.label,
+        "url": watch.url,
+        "interval_minutes": watch.interval_min,
+    }
+    if watch.keyword is not None:
+        info["keyword"] = watch.keyword
+        info["keyword_present_now"] = watch.keyword_present
+    return info
+
+
+@jarvis_tool("reversible")
+def watch_page(
+    url: str,
+    label: str | None = None,
+    keyword: str | None = None,
+    interval_minutes: float = DEFAULT_INTERVAL_MIN,
+) -> dict[str, Any]:
+    """開始盯一個網頁，內容有變化時 JARVIS 會跳出通知（不會改動網頁）。
+
+    url 是 http／https 網址；label 是好記的名稱，例如「演唱會售票頁」。
+    keyword 選填：有填時只在這個字出現或消失時通知（例如「有貨」「已額滿」），
+    沒填就比對整頁文字，任何變動都會通知（時間、廣告常在變的網頁容易誤報，建議填 keyword）。
+    interval_minutes 是檢查間隔，預設 60，最短 15。新增時會先抓一次當作比對基準。
+    """
+    if interval_minutes < MIN_INTERVAL_MIN:
+        raise ValueError(f"檢查間隔最短 {MIN_INTERVAL_MIN} 分鐘")
+    url = check_url(url)
+    keyword = keyword.strip() if keyword and keyword.strip() else None
+    text = fetch_text(url)
+    name = label.strip() if label and label.strip() else url
+    watch = _watch_store().add(url, name, keyword, interval_minutes, text)
+    result = {"status": "watching", **_watch_info(watch)}
+    if len(text) < THIN_TEXT_CHARS:
+        result["warning"] = (
+            f"這個網頁只抓到 {len(text)} 個字，內容可能要 JavaScript 才會顯示，變化可能偵測不到"
+        )
+    return result
+
+
+@jarvis_tool("read")
+def list_watches() -> dict[str, Any]:
+    """列出正在盯的網頁（含 id，取消時要用）。"""
+    return {"watches": [_watch_info(w) for w in _watch_store().active()]}
+
+
+@jarvis_tool("reversible")
+def cancel_watch(watch_id: int) -> dict[str, Any]:
+    """停止盯某個網頁；watch_id 從 list_watches 或 watch_page 的結果取得。"""
+    watch = _watch_store().cancel(watch_id)
+    if watch is None:
+        return {"status": "not_found", "message": f"沒有編號 {watch_id} 的盯網頁項目"}
+    return {"status": "cancelled", **_watch_info(watch)}
 
 
 if __name__ == "__main__":
