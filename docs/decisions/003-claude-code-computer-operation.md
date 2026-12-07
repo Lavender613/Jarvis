@@ -82,8 +82,36 @@
 
 1. **用過工具後文字不串流**：沒用工具時文字約每 0.05 秒送一段；只要該輪用過工具，Claude Code 會等整段寫完才一次送出（實測工具結束後 4.3 秒沒有輸出，接著 71 段在 0.02 秒內全部送達）。「首字」因此等於「完成」。語音階段無法邊生成邊念，需另想辦法（例如人設要求動手前先說一句、JARVIS 自己先回應，或前台接 API），尚未驗證。
 2. **複雜的唯讀指令也會詢問**：含變數或多段管線的列清單指令判斷不出是唯讀，等使用者確認的時間常比任務本身還長。待測 auto mode 是否改善。
-3. **帳號同步的元件無法靠設定資料夾隔離**：`init` 事件顯示仍載入 claude.ai 連接器（Claude Docs、Gmail、Google Calendar、Google Drive）、followups MCP、9 個外掛、33 個 skills 與多個子代理（`.claude-jarvis\plugins\synced`）。摘要網頁時多開了一個 `web-fetch` 子代理；抓回的結果中夾帶一段要求「建立協作文件」的文字，推測來自 Claude Docs 連接器的說明，模型未照做，但來源未確認。全域 `CLAUDE.md` 是否載入尚未直接驗證。
+3. **帳號同步的元件無法靠設定資料夾隔離**：`init` 事件顯示仍載入 claude.ai 連接器（Claude Docs、Gmail、Google Calendar、Google Drive）、followups MCP、9 個外掛、33 個 skills 與多個子代理（`.claude-jarvis\plugins\synced`）。摘要網頁時多開了一個 `web-fetch` 子代理；抓回的結果中夾帶一段要求「建立協作文件」的文字，推測來自 Claude Docs 連接器的說明，模型未照做，但來源未確認。全域 `CLAUDE.md` 是否載入尚未直接驗證。（2026-12-07 已解決，見下方「隔離元件」）
 4. **權限詢問的「說明」欄位是英文**，且終端機顯示原始參數；語音階段需改成中文口語（設計方向記在 `PROGRESS.md`「之後再做」）。
 5. **自身耗時**：多數任務 7–12 秒；最慢一輪 41 秒，因為先用 PowerShell 後又改用 Bash 重試，原因未查。
 
 **尚未測試**：auto mode（含刪檔）、不重啟清空對話、長時間使用後耗時的變化。
+
+## 實驗結果：隔離元件（2026-12-07）
+
+Claude Code 2.1.337。用 `init` 事件比對，並在 `~/.claude-jarvis/CLAUDE.md` 放暗號檔測試 `CLAUDE.md` 載入（測完已刪除）。
+
+**修改前**：5 個 MCP（4 個 claude.ai 連接器、followups）、9 個外掛、31 個 skills、6 個子代理。另有兩個原因是工作資料夾為家目錄：
+
+- 使用者自己的 `~/.claude/CLAUDE.md` 會被載入，因為 Claude Code 把 `<工作資料夾>/.claude/` 當成專案層級。
+- 4 個外掛來自 `~/.claude/mods`，也就是使用者自己的資料夾，不是 `.claude-jarvis`。
+
+**做法**（都只作用在 JARVIS 啟動的 process 上，不改 `~/.claude`、`~/.claude-jarvis` 的設定，也不改 claude.ai 帳號）：
+
+| 手段 | 擋掉什麼 |
+| --- | --- |
+| `--settings jarvis/brain/claude_settings.json`：`disableClaudeAiConnectors`、`syncClaudeAiPlugins`／`syncClaudeAiSkills: false`、`disableBundledSkills`、`enabledPlugins` 逐一設 false | 連接器、followups MCP、全部 9 個外掛、大部分 skills |
+| `--setting-sources user,local` | `~/.claude/CLAUDE.md`（專案層級不讀）；`.claude-jarvis/CLAUDE.md` 仍會載入 |
+| `--disallowedTools Skill Agent` | Skill 與子代理工具（`init` 的 `Task` 消失） |
+| 環境變數 `CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS=1` | 6 個內建子代理 |
+
+**修改後**：MCP、外掛、子代理都是空的。`skills` 清單仍列出 `design`、`doctor`，但 Skill 工具已移除，模型無法呼叫。`WebFetch` 改由主代理直接使用，不再開 `web-fetch` 子代理。JARVIS 每次啟動都會把 `init` 的元件清單記成日誌事件 `claude_init`。
+
+**沒用的做法**：
+- `--bare`：不讀 OAuth 登入，訂閱帳號無法使用。
+- `--disable-slash-commands`：可能讓之後要測的 `/clear` 失效。
+
+**留意**：
+- 工具清單還有不少 Claude Code 內建工具（Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等），這次沒有限制。
+- `enabledPlugins` 是照目前的外掛名稱逐一列出的；日後若新增外掛，要從 `claude_init` 日誌發現後補上。

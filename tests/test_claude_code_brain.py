@@ -16,7 +16,13 @@ from jarvis.brain.base import (
     ToolUse,
     TurnDone,
 )
-from jarvis.brain.claude_code import ClaudeCodeBrain, default_command, parse_event
+from jarvis.brain.claude_code import (
+    SETTINGS_FILE,
+    ClaudeCodeBrain,
+    default_command,
+    init_summary,
+    parse_event,
+)
 
 # 假的 claude：照 stream-json 格式回應。
 # 一般訊息回一個工具呼叫、兩段文字和 result；「權限:工具名」會先送 can_use_tool，
@@ -53,6 +59,11 @@ FAKE_CLAUDE = textwrap.dedent(
             import os
             out({"type": "result", "subtype": "success", "is_error": False,
                  "result": os.environ.get("CLAUDE_CONFIG_DIR", "")})
+            continue
+        if text.startswith("環境:"):
+            import os
+            out({"type": "result", "subtype": "success", "is_error": False,
+                 "result": os.environ.get(text.split(":", 1)[1], "")})
             continue
         if text.startswith("權限:"):
             tool = text.split(":", 1)[1]
@@ -143,6 +154,60 @@ def test_default_command_routes_permissions_to_host(monkeypatch: pytest.MonkeyPa
     command = default_command()
     i = command.index("--permission-prompt-tool")
     assert command[i + 1] == "stdio"
+
+
+def test_default_command_isolates_synced_components(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    command = default_command("auto")
+    assert command[command.index("--settings") + 1] == str(SETTINGS_FILE)
+    assert command[command.index("--setting-sources") + 1] == "user,local"
+    i = command.index("--disallowedTools")
+    assert command[i + 1 : i + 3] == ["Skill", "Agent"]
+    # 權限模式接在後面，不會被 --disallowedTools 當成要停用的工具
+    assert command[command.index("--permission-mode") + 1] == "auto"
+
+
+def test_settings_file_disables_synced_components() -> None:
+    settings = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+    assert settings["disableClaudeAiConnectors"] is True
+    assert settings["syncClaudeAiPlugins"] is False
+    assert settings["syncClaudeAiSkills"] is False
+    assert not any(settings["enabledPlugins"].values())
+
+
+def test_builtin_agents_disabled_in_process(fake_cli: list[str]) -> None:
+    brain = ClaudeCodeBrain(command=fake_cli)
+    [events] = asyncio.run(_run_turns(brain, "環境:CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS"))
+    assert events[-1] == TurnDone(result="1", is_error=False, duration_ms=None)
+
+
+def test_init_summary_lists_component_names() -> None:
+    event = {
+        "type": "system",
+        "subtype": "init",
+        "claude_code_version": "9.9.9",
+        "mcp_servers": [{"name": "claude.ai Gmail", "status": "needs-auth"}],
+        "plugins": [{"name": "followups", "path": "x"}],
+        "skills": ["design"],
+        "tools": ["Bash", "Read"],
+    }
+    assert init_summary(event) == {
+        "claude_code_version": "9.9.9",
+        "mcp_servers": ["claude.ai Gmail"],
+        "plugins": ["followups"],
+        "skills": ["design"],
+        "agents": [],
+        "tools": ["Bash", "Read"],
+    }
+
+
+def test_init_event_is_logged(fake_cli: list[str], monkeypatch: pytest.MonkeyPatch) -> None:
+    logged: list[tuple[str, dict]] = []
+    monkeypatch.setattr(
+        "jarvis.brain.claude_code.log_event", lambda name, **f: logged.append((name, f))
+    )
+    asyncio.run(_run_turns(ClaudeCodeBrain(command=fake_cli), "你好"))
+    assert [name for name, _ in logged] == ["claude_init"]
 
 
 def test_config_dir_passed_to_process(

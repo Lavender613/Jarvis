@@ -1,0 +1,17 @@
+{
+  "disableClaudeAiConnectors": true,
+  "syncClaudeAiPlugins": false,
+  "syncClaudeAiSkills": false,
+  "disableBundledSkills": true,
+  "enabledPlugins": {
+    "statusline@inline": false,
+    "usage-alert@inline": false,
+    "followups@inline": false,
+    "commit-helper@inline": false,
+    "cc-plugin-agents-md@builtin": false,
+    "cc-plugin-telemetry@builtin": false,
+    "cc-plugin-privacy@builtin": false,
+    "cc-plugin-plugin-authoring@builtin": false,
+    "cc-plugin-verbs@builtin": false
+  }
+}

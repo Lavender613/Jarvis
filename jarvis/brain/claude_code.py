@@ -27,10 +27,13 @@ from jarvis.brain.base import (
     ToolUse,
     TurnDone,
 )
+from jarvis.log import log_event
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
 _LINE_LIMIT = 16 * 1024 * 1024
 _CLOSE_TIMEOUT = 10
+
+SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
 
 STREAM_ARGS = [
     "-p",
@@ -44,7 +47,24 @@ STREAM_ARGS = [
     # 不會以 can_use_tool 送來給 JARVIS 詢問使用者
     "--permission-prompt-tool",
     "stdio",
+    # 隔離帳號同步的元件（決定紀錄 003 實驗結果）：CLAUDE_CONFIG_DIR 只換掉設定資料夾，
+    # claude.ai 連接器、外掛、skills 仍會載入，要靠這份設定關掉
+    "--settings",
+    str(SETTINGS_FILE),
+    # 工作資料夾是家目錄時，~/.claude 會被當成「專案層級」設定，使用者自己的
+    # ~/.claude/CLAUDE.md 也會載入；不讀 project 層級才能擋掉
+    "--setting-sources",
+    "user,local",
+    "--disallowedTools",
+    "Skill",
+    "Agent",
 ]
+
+# 關掉內建子代理（general-purpose、Explore 等），只在 -p 模式有效
+ISOLATION_ENV = {"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1"}
+
+# init 事件中要記進日誌的元件清單
+_INIT_FIELDS = ("mcp_servers", "plugins", "skills", "agents", "tools")
 
 
 def default_command(permission_mode: str | None = None) -> list[str]:
@@ -80,6 +100,16 @@ def parse_event(event: dict[str, Any]) -> list[BrainEvent]:
             )
         ]
     return []
+
+
+def init_summary(event: dict[str, Any]) -> dict[str, Any]:
+    """從 init 事件取出載入的元件名稱，用來確認隔離有沒有生效。"""
+    summary: dict[str, Any] = {"claude_code_version": event.get("claude_code_version")}
+    for key in _INIT_FIELDS:
+        items = event.get(key) or []
+        # mcp_servers、plugins 是物件，其餘是字串
+        summary[key] = [i.get("name", "") if isinstance(i, dict) else i for i in items]
+    return summary
 
 
 def permission_response(
@@ -125,7 +155,7 @@ class ClaudeCodeBrain(Brain):
         command = (
             self._command if self._command is not None else default_command(self._permission_mode)
         )
-        env = None
+        env = {**os.environ, **ISOLATION_ENV}
         if self._config_dir is not None:
             # 資料夾不存在代表還沒在這個設定資料夾登入過，直接啟動會卡在未登入的錯誤
             if not self._config_dir.is_dir():
@@ -133,7 +163,7 @@ class ClaudeCodeBrain(Brain):
                     f"Claude Code 設定資料夾不存在：{self._config_dir}，"
                     "請先設定 CLAUDE_CONFIG_DIR 指向它並執行 claude 登入"
                 )
-            env = {**os.environ, "CLAUDE_CONFIG_DIR": str(self._config_dir)}
+            env["CLAUDE_CONFIG_DIR"] = str(self._config_dir)
         self._proc = await asyncio.create_subprocess_exec(
             *command,
             stdin=asyncio.subprocess.PIPE,
@@ -226,6 +256,9 @@ class ClaudeCodeBrain(Brain):
                     raise BrainError(f"Claude Code 輸出不是 JSON：{line[:200]}") from err
                 if event.get("type") == "control_request":
                     await self._handle_control(proc, event)
+                    continue
+                if event.get("type") == "system" and event.get("subtype") == "init":
+                    log_event("claude_init", **init_summary(event))
                     continue
                 for item in parse_event(event):
                     yield item
