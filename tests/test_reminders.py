@@ -1,6 +1,8 @@
 import asyncio
 import contextlib
+import sqlite3
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -12,6 +14,8 @@ from jarvis.scheduler.reminders import (
     MISSED_AFTER_S,
     Reminder,
     ReminderStore,
+    Repeat,
+    first_due,
     is_missed,
     watch_reminders,
 )
@@ -159,3 +163,134 @@ def test_notify_reminder_reports_toast_failure(capsys: pytest.CaptureFixture[str
     out = capsys.readouterr().out
     assert "錯過的提醒" in out and "休息" in out
     assert "Windows 通知失敗：壞掉" in out
+
+
+# 重複提醒（決定紀錄 014）；2026-12-07 是星期一
+
+
+def _local(text: str) -> datetime:
+    return datetime.fromisoformat(text).astimezone()
+
+
+@pytest.mark.parametrize(
+    ("rule", "text"),
+    [
+        (Repeat.daily(), "daily"),
+        (Repeat.weekdays(), "weekdays"),
+        (Repeat.weekly([4, 2]), "weekly:2,4"),
+    ],
+)
+def test_repeat_encode_decode(rule: Repeat, text: str) -> None:
+    assert rule.encode() == text
+    assert Repeat.decode(text) == rule
+
+
+def test_repeat_weekly_rejects_bad_days() -> None:
+    for days in ([], [0], [8]):
+        with pytest.raises(ValueError):
+            Repeat.weekly(days)
+
+
+def test_repeat_describe() -> None:
+    assert Repeat.daily().describe() == "每天"
+    assert Repeat.weekdays().describe() == "週一到週五"
+    assert Repeat.weekly([2, 4]).describe() == "每週二、四"
+
+
+@pytest.mark.parametrize(
+    ("rule", "after", "expected"),
+    [
+        (Repeat.daily(), "2026-12-07T08:00", "2026-12-08T08:00"),
+        # 週五之後跳過週末
+        (Repeat.weekdays(), "2026-12-11T08:00", "2026-12-14T08:00"),
+        (Repeat.weekly([3]), "2026-12-07T08:00", "2026-12-09T08:00"),
+        # 跨月
+        (Repeat.daily(), "2026-12-31T09:00", "2027-01-01T08:00"),
+        # 很久以後（JARVIS 關了好幾週）直接跳到下一次
+        (Repeat.weekly([1]), "2027-03-03T12:00", "2027-03-08T08:00"),
+    ],
+)
+def test_repeat_next_after(rule: Repeat, after: str, expected: str) -> None:
+    base = _local("2026-12-07T08:00")
+    assert rule.next_after(base, _local(after)) == _local(expected)
+
+
+def test_first_due() -> None:
+    now = _local("2026-12-07T17:00")
+    # 今天的時刻已過，排到明天
+    assert first_due(_local("2026-12-07T08:00"), Repeat.daily(), now) == _local("2026-12-08T08:00")
+    # 還沒過、星期也符合，就是 at 本身
+    assert first_due(_local("2026-12-07T20:00"), Repeat.daily(), now) == _local("2026-12-07T20:00")
+    # at 的星期不符合規則（週六），排到下一個工作日
+    assert first_due(_local("2026-12-12T08:00"), Repeat.weekdays(), now) == _local(
+        "2026-12-14T08:00"
+    )
+
+
+def test_take_due_reschedules_repeat_and_fires_once_after_long_gap(
+    store: ReminderStore,
+) -> None:
+    due = _local("2026-12-07T08:00")
+    reminder = store.add("吃藥", due.timestamp(), Repeat.daily())
+    # JARVIS 關了三天才開
+    now = _local("2026-12-10T09:00").timestamp()
+    [fired] = store.take_due(now)
+    assert (fired.id, fired.due, fired.repeat) == (reminder.id, due.timestamp(), "daily")
+    assert is_missed(fired, now)
+    assert store.take_due(now) == []
+    [pending] = store.pending()
+    assert pending.due_local == _local("2026-12-11T08:00")
+
+
+def test_cancel_stops_repeat(store: ReminderStore) -> None:
+    reminder = store.add("倒垃圾", time.time() - 1, Repeat.weekly([3]))
+    assert store.cancel(reminder.id) is not None
+    assert store.take_due(time.time() + 30 * 86400) == []
+
+
+def test_old_database_gets_repeat_column(tmp_path: Path) -> None:
+    path = tmp_path / "jarvis.db"
+    # 014 之前的資料表沒有 repeat 欄位
+    with contextlib.closing(sqlite3.connect(path)) as conn:
+        conn.execute(
+            "CREATE TABLE reminders (id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, "
+            "due REAL NOT NULL, created REAL NOT NULL, status TEXT NOT NULL DEFAULT 'pending')"
+        )
+        conn.execute("INSERT INTO reminders (message, due, created) VALUES ('舊的', 1, 0)")
+        conn.commit()
+    store = ReminderStore(path)
+    [old] = store.pending()
+    assert (old.message, old.repeat) == ("舊的", None)
+    store.add("新的", time.time() + 60, Repeat.daily())
+    assert [r.repeat for r in store.pending()] == [None, "daily"]
+
+
+def test_set_reminder_repeat_tools(tool_store: ReminderStore) -> None:
+    today = datetime.now().date().isoformat()
+    daily = set_reminder("吃藥", at=f"{today}T00:00", repeat="daily")
+    # 今天 00:00 已過，排到明天
+    assert daily["due"].startswith((datetime.now().date() + timedelta(days=1)).isoformat())
+    assert daily["repeat"] == "每天 00:00"
+    weekly = set_reminder("倒垃圾", at=f"{today}T20:00", repeat="weekly", days=[2, 4])
+    assert weekly["repeat"] == "每週二、四 20:00"
+    assert _local(weekly["due"]).isoweekday() in {2, 4}
+    assert {r["message"] for r in list_reminders()["reminders"]} == {"吃藥", "倒垃圾"}
+    assert [r.repeat for r in tool_store.pending() if r.message == "倒垃圾"] == ["weekly:2,4"]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"repeat": "daily"},
+        {"repeat": "daily", "after_minutes": 5},
+        {"repeat": "weekly", "at": "2099-01-01T08:00"},
+        {"repeat": "weekly", "at": "2099-01-01T08:00", "days": [0]},
+        {"repeat": "daily", "at": "2099-01-01T08:00", "days": [1]},
+        {"repeat": "monthly", "at": "2099-01-01T08:00"},
+        {"at": "2099-01-01T08:00", "days": [1]},
+    ],
+)
+def test_set_reminder_rejects_bad_repeat(tool_store: ReminderStore, kwargs: dict) -> None:
+    with pytest.raises(ValueError):
+        set_reminder("x", **kwargs)
+    assert tool_store.pending() == []

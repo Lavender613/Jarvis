@@ -16,7 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from jarvis.config import get_settings
-from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore
+from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, Repeat, first_due
 from jarvis.scheduler.watches import (
     DEFAULT_INTERVAL_MIN,
     MIN_INTERVAL_MIN,
@@ -121,52 +121,97 @@ def _reminder_store() -> ReminderStore:
 
 
 def _reminder_info(reminder: Reminder) -> dict[str, Any]:
-    return {
+    info: dict[str, Any] = {
         "id": reminder.id,
         "message": reminder.message,
         "due": reminder.due_local.isoformat(timespec="minutes"),
     }
+    rule = reminder.repeat_rule
+    if rule is not None:
+        # 重複提醒的 due 是下一次的時間
+        info["repeat"] = f"{rule.describe()} {reminder.due_local:%H:%M}"
+    return info
+
+
+def _parse_repeat(repeat: str, days: list[int] | None) -> Repeat:
+    if repeat == "daily":
+        rule = Repeat.daily()
+    elif repeat == "weekdays":
+        rule = Repeat.weekdays()
+    elif repeat == "weekly":
+        if not days:
+            raise ValueError("repeat 是 weekly 時要給 days，例如 [3] 代表每週三")
+        return Repeat.weekly(days)
+    else:
+        raise ValueError(f"repeat 只能是 daily、weekdays 或 weekly：{repeat}")
+    if days:
+        raise ValueError("days 只在 repeat 是 weekly 時使用")
+    return rule
+
+
+def _parse_at(at: str) -> datetime:
+    try:
+        # 沒有時區的時間當成本機時間
+        return datetime.fromisoformat(at).astimezone()
+    except ValueError as err:
+        raise ValueError(f"at 不是有效的 ISO 8601 時間：{at}") from err
 
 
 @jarvis_tool("reversible")
 def set_reminder(
-    message: str, after_minutes: float | None = None, at: str | None = None
+    message: str,
+    after_minutes: float | None = None,
+    at: str | None = None,
+    repeat: Literal["daily", "weekdays", "weekly"] | None = None,
+    days: list[int] | None = None,
 ) -> dict[str, Any]:
-    """設定一次性的提醒，時間到了 JARVIS 會跳出通知。
+    """設定提醒，時間到了 JARVIS 會跳出通知。message 是到時要提醒的內容。
 
-    after_minutes 與 at 擇一：「25 分鐘後」用 after_minutes=25；指定時刻用 at，
-    格式是本機時間的 ISO 8601，例如 "2026-12-08T09:00"。message 是到時要提醒的內容。
+    一次性：after_minutes 與 at 擇一。「25 分鐘後」用 after_minutes=25；指定時刻用 at，
+    格式是本機時間的 ISO 8601，例如 "2026-12-08T09:00"。
+
+    重複：給 repeat 與 at（at 的時刻就是每次提醒的時刻，日期給今天即可，已經過了會自動排到下一次）。
+    repeat="daily" 每天；"weekdays" 週一到週五；"weekly" 每週固定幾天，
+    要再給 days（1 是週一、7 是週日，例如每週二、四是 [2, 4]）。
     """
-    if (after_minutes is None) == (at is None):
-        raise ValueError("after_minutes 與 at 要擇一提供")
     if not message.strip():
         raise ValueError("提醒內容不能是空的")
-    now = time.time()
+    if repeat is not None:
+        if at is None or after_minutes is not None:
+            raise ValueError("重複提醒要用 at 指定時刻，不能用 after_minutes")
+        rule = _parse_repeat(repeat, days)
+        now = datetime.now().astimezone()
+        due = first_due(_parse_at(at), rule, now).timestamp()
+        return _reminder_info(_reminder_store().add(message.strip(), due, rule))
+    if days:
+        raise ValueError("days 只在 repeat 是 weekly 時使用")
+    if (after_minutes is None) == (at is None):
+        raise ValueError("after_minutes 與 at 要擇一提供")
+    now_s = time.time()
     if after_minutes is not None:
         if after_minutes <= 0:
             raise ValueError("after_minutes 必須大於 0")
-        due = now + after_minutes * 60
+        due = now_s + after_minutes * 60
     else:
         assert at is not None
-        try:
-            # 沒有時區的時間當成本機時間
-            due = datetime.fromisoformat(at).astimezone().timestamp()
-        except ValueError as err:
-            raise ValueError(f"at 不是有效的 ISO 8601 時間：{at}") from err
-        if due <= now:
+        due = _parse_at(at).timestamp()
+        if due <= now_s:
             raise ValueError(f"{at} 已經過了，請給未來的時間")
     return _reminder_info(_reminder_store().add(message.strip(), due))
 
 
 @jarvis_tool("read")
 def list_reminders() -> dict[str, Any]:
-    """列出還沒到期的提醒（含 id，取消時要用）。"""
+    """列出還沒到期的提醒（含 id，取消時要用）；重複提醒的 due 是下一次的時間。"""
     return {"reminders": [_reminder_info(r) for r in _reminder_store().pending()]}
 
 
 @jarvis_tool("reversible")
 def cancel_reminder(reminder_id: int) -> dict[str, Any]:
-    """取消一個還沒到期的提醒；reminder_id 從 list_reminders 或 set_reminder 的結果取得。"""
+    """取消一個還沒到期的提醒，重複提醒會整個停掉。
+
+    reminder_id 從 list_reminders 或 set_reminder 的結果取得。
+    """
     reminder = _reminder_store().cancel(reminder_id)
     if reminder is None:
         return {"status": "not_found", "message": f"沒有編號 {reminder_id} 的待提醒項目"}
