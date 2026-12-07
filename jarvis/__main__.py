@@ -19,7 +19,7 @@ from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
 from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
-from jarvis.scheduler.briefing import compose_briefing
+from jarvis.scheduler.briefing import briefing_weather, compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
@@ -182,9 +182,14 @@ def notify_briefing(
     late_s: float,
     store: ReminderStore,
     toast: Callable[[str, str], None],
+    weather: Callable[[datetime], str],
 ) -> None:
-    """早安簡報時間到：印在終端機並跳 Windows 通知；晚送時標明晚了多久。"""
-    body = compose_briefing(datetime.now().astimezone(), store.pending())
+    """早安簡報時間到：印在終端機並跳 Windows 通知；晚送時標明晚了多久。
+
+    weather 傳入目前時間、回傳一行天氣（查不到時是原因），在執行緒裡呼叫，連網不會卡住對話。
+    """
+    now = datetime.now().astimezone()
+    body = compose_briefing(now, store.pending(), weather(now))
     label = "早安簡報"
     if late_s > ON_TIME_WITHIN_S:
         label += f"（原定 {scheduled:%H:%M}，晚了 {round(late_s / 60)} 分鐘）"
@@ -251,12 +256,19 @@ async def run() -> None:
         watch_reminders(store, lambda r, missed: notify_reminder(r, missed, show_toast))
     )
     watcher.add_done_callback(_watcher_stopped("reminder", "提醒功能"))
+    api_key = settings.cwa_api_key.get_secret_value() if settings.cwa_api_key else None
+
+    def briefing_weather_now(now: datetime) -> str:
+        return briefing_weather(settings.home_location, api_key, now)
+
     briefing = asyncio.create_task(
         watch_daily(
             BRIEFING_JOB,
             settings.briefing_time,
             DailyRunStore(settings.data_dir / DB_FILE),
-            lambda scheduled, late_s: notify_briefing(scheduled, late_s, store, show_toast),
+            lambda scheduled, late_s: notify_briefing(
+                scheduled, late_s, store, show_toast, briefing_weather_now
+            ),
         )
     )
     briefing.add_done_callback(_watcher_stopped("briefing", "早安簡報"))
