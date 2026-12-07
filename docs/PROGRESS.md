@@ -10,7 +10,7 @@
 ## 本階段待辦（Phase 0）
 
 - [x] 決定平台並寫入 `CLAUDE.md`：開發與執行都在同一台 Windows 11（PowerShell），只用本機 git
-- [ ] 申請 Claude API 金鑰，在 Console 設每月花費上限（暫緩：等小實驗決定前台是否接 API，見 003）
+- [x] ~~申請 Claude API 金鑰~~：延到 Phase 2 評估前台是否接 API 時再決定（003 已接受，目前不需要）
 - [x] 建立 `uv` 專案、`ruff`、`pyright`、`pytest` 設定與目錄骨架，確認 `/wrap-up` 的本機檢查能跑
 - [x] 撰寫 JARVIS 人設 prompt 初稿（`prompts/persona.md`）
 - [x] 小實驗：從 Python 常駐一個 Claude Code（包在 `brain/base.py` 介面後），在終端機打字叫它做事；用 3–5 件實際任務記錄回應秒數、完成時間、是否先詢問、全域設定能否隔離；另外測權限確認能否轉到使用者面前，以及 auto mode 遇到有風險的任務（例如刪檔）怎麼處理；上下文管理則測能否不重啟就清空對話，以及長時間使用後耗時的變化（見 003）
@@ -24,7 +24,8 @@
 
 ## 下一步
 
-- 決定 003 是否接受：小實驗已全部完成，總結在 003「小實驗總結」。需要使用者決定的事項列在下方「待決定」：要不要採用 auto mode，以及前台是否接 API。決定後把 003 狀態改為「已接受」，改寫 PLAN.md「調整中」的段落與 `persona.md` 的 shell 規則，再回頭處理「申請 API 金鑰」那一項。
+- 003 已接受（2026-12-07）：使用 auto mode、刪除另加確認、前台暫不接 API。
+- Phase 0 剩下：加入第一個工具（查時間），確認模型會自己呼叫；以及由使用者刪改 `evals/commands.yaml`。003 之後大腦改用 Claude Code 內建工具，「第一個工具」的做法要先重新定義（例如改成 JARVIS 自訂的 MCP 工具），開始前先確認。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
 ## 在另一台電腦開始
@@ -51,9 +52,8 @@ clone 不會帶到的東西（例如在家接手時）：
 
 - 聲音風格（Phase 2 選 TTS 時決定）：英式管家男聲，還是自然的台灣中文？人設已定為「沉穩管家帶點冷幽默」、跟著使用者語言回答，可作為參考。
 - 是否接公司帳號（信箱、行事曆），或只接個人帳號？
-- 每月 API 預算上限（前台若決定接 API 才需要）。
-- 前台簡單對話：另外接 Claude API，還是全部交給 Claude Code？（實驗已完成，見 003「小實驗總結」：純對話約 0.7–2 秒，用過工具後文字不串流）
-- 權限模式：用 auto mode（快，但指名的刪除不會詢問）還是預設模式（安全，但唯讀指令也常詢問）？若用 auto，刪除等動作是否另加 JARVIS 自己的確認（見 003「auto mode」）
+- 每月 API 預算上限（Phase 2 前台若決定接 API 才需要）。
+- 前台是否接 API：Phase 2 做語音時再評估（見 003「決定」）。
 
 ## 已知問題
 
@@ -65,7 +65,8 @@ clone 不會帶到的東西（例如在家接手時）：
 
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
-- auto mode 下刪除等高風險動作不會詢問：評估用 hook 或權限規則把刪除改成一定詢問，或要求一律丟回收桶（見 003「auto mode」）。
+- **刪除另加確認（已決定要做）**：auto mode 下指名的刪除不會詢問，JARVIS 要另外把關，執行前一定詢問；評估 hook 或權限規則，做法定案時另寫決定紀錄（見 003「決定」）。
+- 人設尚未送進 Claude Code：`prompts/persona.md` 目前沒有傳給常駐的 Claude Code（例如 `--append-system-prompt`），實驗都是在沒有人設的情況下跑的。
 - 清空對話實作：`Brain` 加 `reset()`（Claude Code 實作送 `/clear`），閒置 15–30 分鐘或使用者說「新任務」時呼叫（見 003「清空對話」）。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：
