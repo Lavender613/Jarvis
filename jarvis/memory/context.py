@@ -57,8 +57,18 @@ def store_context(db_path: Path) -> MemoryContext:
     return read
 
 
-def with_memory(context: str | None, text: str) -> str:
-    """把記憶放在使用者的話前面；沒有記憶時原樣送出。"""
+UPDATED_NOTE = "（長期記憶有變動，以這份為準；先前列出、這裡沒有的已被忘記，不要再使用。）"
+EMPTY_NOTE = "（JARVIS 長期記憶目前是空的；先前列出的都已被忘記，不要再使用。）"
+
+
+def with_memory(context: str | None, text: str, updated: bool = False) -> str:
+    """把記憶放在使用者的話前面。
+
+    同一段對話只在第一句與記憶變動時附上（決定紀錄 021），之前附過的仍留在對話紀錄裡，
+    所以變動時要說清楚以新的為準；記憶全被忘記時也要告知，不然模型會沿用舊的那份。
+    """
     if context is None:
-        return text
+        return f"{EMPTY_NOTE}\n\n使用者說：{text}" if updated else text
+    if updated:
+        context = f"{UPDATED_NOTE}\n{context}"
     return f"{context}\n\n使用者說：{text}"

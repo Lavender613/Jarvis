@@ -207,8 +207,10 @@ class ClaudeCodeBrain(Brain):
         memory_context: MemoryContext | None = None,
     ) -> None:
         self._command = list(command) if command is not None else None
-        # 每輪附在使用者的話前面的長期記憶（決定紀錄 021）；None 代表不帶記憶
+        # 附在使用者的話前面的長期記憶（決定紀錄 021）；None 代表不帶記憶
         self._memory_context = memory_context
+        # 這段對話最後附上的記憶；一樣就不再附，避免對話紀錄裡疊好幾份
+        self._sent_memory: str | None = None
         self._cwd = cwd
         self._config_dir = config_dir
         # 沒有提供時，所有需要確認的動作一律拒絕
@@ -223,6 +225,7 @@ class ClaudeCodeBrain(Brain):
     async def start(self) -> None:
         if self._proc is not None:
             return
+        self._sent_memory = None
         command = (
             self._command if self._command is not None else default_command(self._permission_mode)
         )
@@ -311,9 +314,12 @@ class ClaudeCodeBrain(Brain):
         proc = self._proc
         if proc is None or proc.stdin is None or proc.stdout is None:
             raise BrainError("大腦尚未啟動，請先呼叫 start()")
-        # /clear 這類指令原樣送出，其他的話前面附上長期記憶
+        # /clear 這類指令原樣送出；其他的話只在對話第一句或記憶變動時附上長期記憶
         if self._memory_context is not None and not text.startswith("/"):
-            text = with_memory(self._memory_context(), text)
+            context = self._memory_context()
+            if context != self._sent_memory:
+                text = with_memory(context, text, updated=self._sent_memory is not None)
+                self._sent_memory = context
         async with self._lock:
             await self._write(proc, {"type": "user", "message": {"role": "user", "content": text}})
 
@@ -344,9 +350,12 @@ class ClaudeCodeBrain(Brain):
         async for event in self.ask("/clear"):
             if isinstance(event, TurnDone) and event.is_error:
                 raise BrainError(f"清空對話失敗：{event.result or '（沒有錯誤訊息）'}")
+        # 新 session 看不到先前附的記憶，下一句要重新附
+        self._sent_memory = None
 
     async def close(self) -> None:
         proc, self._proc = self._proc, None
+        self._sent_memory = None
         if proc is None:
             return
         if proc.stdin is not None:

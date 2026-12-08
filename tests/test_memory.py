@@ -4,7 +4,13 @@ from pathlib import Path
 import pytest
 
 import jarvis.tools.server as server_module
-from jarvis.memory.context import MAX_CONTEXT_CHARS, build_context, with_memory
+from jarvis.memory.context import (
+    EMPTY_NOTE,
+    MAX_CONTEXT_CHARS,
+    UPDATED_NOTE,
+    build_context,
+    with_memory,
+)
 from jarvis.memory.store import MAX_CHARS, MemoryStore
 from jarvis.tools.server import forget, list_memories, remember, server
 
@@ -98,3 +104,5 @@ def test_build_context_keeps_newest_when_too_long(store: MemoryStore) -> None:
 def test_with_memory() -> None:
     assert with_memory(None, "你好") == "你好"
     assert with_memory("記憶", "你好") == "記憶\n\n使用者說：你好"
+    assert with_memory("記憶", "你好", updated=True) == f"{UPDATED_NOTE}\n記憶\n\n使用者說：你好"
+    assert with_memory(None, "你好", updated=True) == f"{EMPTY_NOTE}\n\n使用者說：你好"

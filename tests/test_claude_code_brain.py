@@ -27,7 +27,7 @@ from jarvis.brain.claude_code import (
     mcp_config,
     parse_event,
 )
-from jarvis.memory.context import store_context
+from jarvis.memory.context import EMPTY_NOTE, UPDATED_NOTE, store_context
 from jarvis.memory.store import MemoryStore
 
 # 假的 claude：照 stream-json 格式回應。
@@ -304,25 +304,30 @@ def test_settings_register_action_guard_hook(tmp_path: Path) -> None:
     assert result["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
-def test_memory_context_prepended_except_commands(fake_cli: list[str]) -> None:
-    """長期記憶附在使用者的話前面，每輪重新讀；/clear 原樣送出（決定紀錄 021）。"""
-    contexts = iter(["記憶一", None])
+def test_memory_sent_on_first_turn_and_changes_only(fake_cli: list[str]) -> None:
+    """長期記憶只在對話第一句、記憶變動、清空對話後附上；/clear 原樣送出（決定紀錄 021）。"""
+    # 每輪讀一次記憶：/clear 不讀
+    contexts = iter(["記憶一", "記憶一", "記憶二", None, None, None])
     brain = ClaudeCodeBrain(command=fake_cli, memory_context=lambda: next(contexts))
 
     async def scenario() -> list[str]:
         await brain.start()
         try:
-            first = await _collect(brain, "你好")
+            answers = [await _collect(brain, t) for t in ("一", "二", "三", "四", "五")]
             await brain.reset()
-            second = await _collect(brain, "再見")
+            answers.append(await _collect(brain, "六"))
         finally:
             await brain.close()
-        return [
-            "".join(e.text for e in events if isinstance(e, TextDelta))
-            for events in (first, second)
-        ]
+        return ["".join(e.text for e in a if isinstance(e, TextDelta)) for a in answers]
 
-    assert asyncio.run(scenario()) == ["收到：記憶一\n\n使用者說：你好", "收到：再見"]
+    assert asyncio.run(scenario()) == [
+        "收到：記憶一\n\n使用者說：一",
+        "收到：二",
+        f"收到：{UPDATED_NOTE}\n記憶二\n\n使用者說：三",
+        f"收到：{EMPTY_NOTE}\n\n使用者說：四",
+        "收到：五",
+        "收到：六",
+    ]
 
 
 def test_memory_context_reads_store(tmp_path: Path) -> None:
