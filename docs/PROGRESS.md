@@ -109,6 +109,7 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - 擋讀 Google token（見 022「影響」）：`secret_guard` 只擋 `.env`，`data/google_token.json` 有 refresh token，JARVIS 讀得到。
+- 新增、修改、刪除行程（見 022）：scope 改 `calendar.events`，做郵件時一起加、只重新登入一次。只有自己的行程新增、修改算 reversible（回傳 event id 與修改前的值以便撤銷），有與會者或刪除算 confirm（加進 `permissions.ask`），預設 `sendUpdates="none"`；要一併擋讀 `google_token.json`。
 - 多個 Google 日曆：目前只讀 `JARVIS_GOOGLE_CALENDAR_ID` 一個，有需要再改成讀多個或全部已勾選的日曆。
 - 匯出全部記憶（PLAN「安全與隱私」，見 021）：還沒做，可做成 `list_memories` 之外的指令或檔案匯出。
 - 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。
