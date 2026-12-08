@@ -45,6 +45,7 @@
 - 開發與執行平台：同一台 Windows 11，PowerShell。
 - git 遠端是使用者個人 GitHub 的 private repo，作者信箱用 noreply，不設 CI。詳見 `decisions/005-push-to-personal-github.md`。
 - 品質檢查（`ruff`、`pyright`、`pytest`）由 `/wrap-up` 在本機執行，通過才 commit。詳見 `decisions/002-windows-local-checks.md`。
+- 桌面外殼 `desktop/`（Tauri 2）另需 Rust（rustup，stable MSVC）、Visual Studio Build Tools 與 Node.js；在 `desktop/` 執行 `npm run tauri build` 產生安裝檔。詳見 `decisions/025-desktop-shell-before-voice.md`。
 
 ## 技術選型
 
@@ -81,7 +82,7 @@
 
 ## 開發階段與驗收標準
 
-主動任務提前到 Phase 1，見 `decisions/004-proactive-tasks-earlier.md`。Phase 3 先於 Phase 2 進行（完成順序 1 → 3 → 2），見 `decisions/020-phase3-before-phase2.md`。
+主動任務提前到 Phase 1，見 `decisions/004-proactive-tasks-earlier.md`。Phase 3 先於 Phase 2 進行，見 `decisions/020-phase3-before-phase2.md`；Phase 4 中跟語音無關的部分（外殼、系統列、開機自啟、對話視窗、設定頁）再提前到 Phase 2 之前，音波動畫留到語音之後，見 `decisions/025-desktop-shell-before-voice.md`。完成順序 1 → 3 → 4（不含動畫）→ 2。
 
 | Phase | 週數 | 內容 | 驗收標準 |
 | --- | --- | --- | --- |
@@ -107,7 +108,7 @@
 
 - 排程的主動任務執行時使用者可能不在場：只做 `read` 等級的事並通知，`confirm` 動作留到使用者確認（見 004）。
 - 沒喚醒時不錄音、不上傳；只有文字送到雲端。
-- 長期記憶存本機，提供「忘記這件事」與「匯出全部記憶」。
+- 長期記憶存本機，提供「忘記這件事」（「匯出全部記憶」暫不做，見 025）。
 - 接公司帳號前先確認公司資安政策。
 
 ## 成本控制

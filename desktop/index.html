@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <title>J.A.R.V.I.S.</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <header>
+      <h1>J.A.R.V.I.S.</h1>
+      <div class="status">
+        <span id="status-dot" class="dot"></span>
+        <span id="status-text">啟動中…</span>
+        <button id="restart" type="button" hidden>重新啟動</button>
+      </div>
+    </header>
+    <main>
+      <h2>最近的通知</h2>
+      <p id="empty" class="muted">還沒有通知。關掉視窗後 JARVIS 會留在系統列繼續提醒。</p>
+      <ol id="events"></ol>
+    </main>
+  </body>
+</html>

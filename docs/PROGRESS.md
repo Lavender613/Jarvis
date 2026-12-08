@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-- **Phase**：3 記憶與服務整合（Phase 1 只剩早安簡報驗收、同時累計；Phase 2 語音延後，見 020）
+- **Phase**：4 桌面 UI（不含音波動畫，提前到語音之前，見 025）；Phase 1、3 程式完成、等驗收；Phase 2 語音延後（見 020）
 - **最後更新**：2026-12-08
 
 ## 本階段待辦（Phase 1）
@@ -26,6 +26,13 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [ ] 郵件（2026-12-08 實作，見 023）：`search_mail`／`read_mail`（read）、`draft_mail`（reversible，只建草稿、程式不寫寄信），程式在 `jarvis/tools/gmail.py`；登入抽成 `jarvis/tools/google_auth.py` 與行事曆共用，權限 `calendar.events`、`gmail.readonly`、`gmail.compose`；`secret_guard` 加擋讀 `google_token.json`、`google_client_secret.json`。單元測試與評測 66～70 題（5／5 選對工具）已過；剩到實際使用的電腦登入後實測查信、讀信、回信草稿，對照 Gmail
 - [ ] 早安簡報加入行程、行程前提醒（2026-12-08 實作，見 024）：信件依使用者決定不加。簡報在天氣後列今天行程；有時間的行程（全天、已拒絕的除外）開始前 `JARVIS_MEETING_REMIND_MINUTES`（預設 10）分鐘通知，`meeting_alerts` 表防重送。單元測試已過，沒登入時實測簡報寫原因、提醒只回報一次不中斷；剩登入後實測：建一個 15 分鐘後的行程看提醒，日誌 `meeting_alert` 的 `on_time`，隔天早上簡報的行程段對照 Google 日曆
 
+## 本階段待辦（Phase 4，見 025）
+
+- [ ] 外殼、系統列、開機自啟（2026-12-08 實作）：`desktop/`（Tauri 2），開 `uv run python -m jarvis --background`（只跑排程、通知以 JSON 輸出），視窗顯示狀態與最近通知，關視窗縮到系統列；`data/scheduler.lock` 讓排程只跑一份，終端機對話模式拿不到鎖就只對話。自動測過：外殼帶起 Python、第二份背景模式被擋、第二次開外殼不多跑、外殼被強制結束 Python 也結束。使用者實測：視窗「執行中」、終端機設的 2 分鐘提醒列進視窗。剩實測：通知只跳一次、開機自啟後重開機、系統列「結束」後 Python 也結束；實際使用的電腦要在那台自己 build（`desktop\` 執行 `npm install`、`npm run tauri build`）
+- [ ] 對話與權限確認搬進視窗（下一步）
+- [ ] 設定頁
+- 音波動畫：Phase 2 語音完成後再做
+
 ## 下一步
 
 - 003 已接受（2026-12-07）：使用 auto mode、刪除另加確認（007 已實作）、前台暫不接 API。
@@ -45,11 +52,14 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 022 已接受（2026-12-08）：只接個人 Google 帳號，自寫唯讀工具（不用 claude.ai 連接器，主程式也要能讀行程）；OAuth 用戶端與 token 放 `JARVIS_DATA_DIR`，登入用 `uv run python -m jarvis.tools.gcal`；同意畫面要設成「正式版」，停在「測試」refresh token 7 天就失效。
 - 023 已接受並實作（2026-12-08）：Gmail 查信、讀信、建草稿，不寄信；`gmail.compose` 也能寄信，靠程式不寫寄信與 `secret_guard` 擋讀 token；登入指令改成 `uv run python -m jarvis.tools.google_auth`，舊 token 權限不足會提示重新登入。
 - 024 已接受並實作（2026-12-08）：簡報加今天行程（信件不加）；行程前提醒每 5 分鐘查 Google、每 5 秒對照，`meeting_alerts` 表記「行程 id＋開始時間」，改時間會再提醒、已開始的不補送；驗收看日誌 `meeting_alert` 的 `on_time`。
-- 下一個建議做：Phase 3 程式都已完成，剩實測與驗收。到實際使用的電腦後一次登入，行事曆、郵件、行程提醒一起實測；長期記憶 12-15 後驗收；Phase 1 早安簡報 5 個工作日累計中。這段期間筆電上可做的：評估 Phase 2 前置（硬體檢查清單）或「之後再做」裡的小項目，由使用者挑。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
+- 025 已接受並實作（2026-12-08）：Phase 4 不含動畫的部分提前，完成順序 1 → 3 → 4 → 2；外殼與背景 Python 用標準輸入輸出逐行 JSON 溝通（`quit` 結束）；外殼用編譯時路徑找 repo（可用 `JARVIS_REPO_DIR` 覆寫）；開機自啟預設關閉，由系統列勾選。
+- 下一個建議做：Phase 4 第 2 步，把對話與權限確認搬進視窗（背景模式要開 Claude Code、協定加使用者輸入與權限請求）。開始前先補完第 1 步剩下的實測。
+- 先前的建議（保留參考）：Phase 3 程式都已完成，剩實測與驗收。到實際使用的電腦後一次登入，行事曆、郵件、行程提醒一起實測；長期記憶 12-15 後驗收；Phase 1 早安簡報 5 個工作日累計中。這段期間筆電上可做的：評估 Phase 2 前置（硬體檢查清單）或「之後再做」裡的小項目，由使用者挑。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
 - Phase 2 語音延後（見 020）：要在實際使用的電腦（RTX 5070 Ti）上做，先檢查下方「實際使用的電腦：硬體待檢查」，第一步是 STT 實驗：錄 15～20 句平常會說的話（中文、中英夾雜，附正確文字，存 `tests/audio/`），比較 faster-whisper 幾種模型的字錯率與耗時，結果寫成決定紀錄後由使用者選。新增套件（`faster-whisper`、`sounddevice`、`soundfile`）要先問。
 - 020 已接受（2026-12-08）：先做 Phase 3、語音延後，完成順序 1 → 3 → 2。
 - 021 已接受並實作（2026-12-08）：長期記憶存 `jarvis.db` 的 `memories` 表，對話第一句與記憶變動時附在使用者的話前面（上限約 9,000 字，超過留最新的）；sqlite-vec 等記憶超過約 100 條再加；confirm 工具目前會問兩次（口頭＋權限詢問），Phase 2 語音確認時整理。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
+- 桌面外殼：開發要裝 Rust（rustup，已在筆電裝好 1.100.1）；改了 Python 背景模式不用重 build 外殼，重開外殼即可；改 `desktop/` 要重新 `npm run tauri build` 並重裝。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
 ## 在另一台電腦開始
@@ -123,7 +133,8 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - 新增、修改、刪除行程（見 022）：scope 已改成 `calendar.events`（023）。只有自己的行程新增、修改算 reversible（回傳 event id 與修改前的值以便撤銷），有與會者或刪除算 confirm（加進 `permissions.ask`），預設 `sendUpdates="none"`。
 - 多個 Google 日曆：目前只讀 `JARVIS_GOOGLE_CALENDAR_ID` 一個，有需要再改成讀多個或全部已勾選的日曆。
-- 匯出全部記憶（PLAN「安全與隱私」，見 021）：還沒做，可做成 `list_memories` 之外的指令或檔案匯出。
+- 匯出全部記憶（見 021、025）：使用者認為目前不需要，已從 PLAN 拿掉；要做時可做成 `list_memories` 之外的指令或檔案匯出。
+- 桌面外殼圖示（見 025）：目前是 Tauri 範本預設圖示，換成 JARVIS 自己的（`npm run tauri icon <png>`）。
 - 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：

@@ -1,8 +1,11 @@
+import argparse
 import asyncio
 import json
+import os
 import subprocess
+import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Coroutine
 from datetime import datetime, timedelta
 from datetime import time as clock_time
 from typing import Any
@@ -17,18 +20,20 @@ from jarvis.brain.base import (
     TurnDone,
 )
 from jarvis.brain.claude_code import ClaudeCodeBrain
-from jarvis.config import get_settings
+from jarvis.config import Settings, get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
 from jarvis.memory.context import store_context
 from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
 from jarvis.scheduler.briefing import briefing_agenda, briefing_weather, compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
+from jarvis.scheduler.lock import SchedulerLock
 from jarvis.scheduler.meetings import MeetingAlertStore, watch_meetings
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
 from jarvis.scheduler.watches import Watch, WatchStore, watch_pages
 from jarvis.tools import gcal
 from jarvis.tools.gcal import AgendaItem, TimeRange
+from jarvis.ui.display import TERMINAL, Display, JsonDisplay
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
@@ -171,17 +176,26 @@ async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) ->
             last_turn_end = time.monotonic()
 
 
-def notify_reminder(reminder: Reminder, missed: bool, toast: Callable[[str, str], None]) -> None:
-    """提醒到期：印在終端機並跳 Windows 通知。"""
+def _toast_failed(display: Display, err: Exception, **fields: Any) -> None:
+    # 終端機或桌面視窗已經顯示內容，通知失敗只回報、不中斷
+    log_event("toast_failed", error=str(err), **fields)
+    display.warn(f"Windows 通知失敗：{err}")
+
+
+def notify_reminder(
+    reminder: Reminder,
+    missed: bool,
+    toast: Callable[[str, str], None],
+    display: Display = TERMINAL,
+) -> None:
+    """提醒到期：顯示出來並跳 Windows 通知。"""
     due = reminder.due_local.strftime("%m/%d %H:%M" if missed else "%H:%M")
     label = f"錯過的提醒，原定 {due}" if missed else f"提醒 {due}"
-    print(f"\n  [{label}] {reminder.message}", flush=True)
+    display.notice(label, reminder.message)
     try:
         toast(f"JARVIS {label}", reminder.message)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
-        # 終端機已經印出提醒，通知失敗只回報、不中斷對話
-        log_event("toast_failed", id=reminder.id, error=str(err))
-        print(f"  [Windows 通知失敗：{err}]", flush=True)
+        _toast_failed(display, err, id=reminder.id)
 
 
 def notify_briefing(
@@ -191,8 +205,9 @@ def notify_briefing(
     toast: Callable[[str, str], None],
     weather: Callable[[datetime], str],
     agenda: Callable[[datetime], str],
+    display: Display = TERMINAL,
 ) -> None:
-    """早安簡報時間到：印在終端機並跳 Windows 通知；晚送時標明晚了多久。
+    """早安簡報時間到：顯示出來並跳 Windows 通知；晚送時標明晚了多久。
 
     weather、agenda 傳入目前時間、回傳天氣與今天行程的文字（查不到時是原因），
     在執行緒裡呼叫，連網不會卡住對話。
@@ -202,54 +217,128 @@ def notify_briefing(
     label = "早安簡報"
     if late_s > ON_TIME_WITHIN_S:
         label += f"（原定 {scheduled:%H:%M}，晚了 {round(late_s / 60)} 分鐘）"
-    print(f"\n  [{label}]\n  " + body.replace("\n", "\n  "), flush=True)
+    display.notice(label, body)
     try:
         toast(f"JARVIS {label}", body)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
-        # 終端機已經印出簡報，通知失敗只回報、不中斷對話
-        log_event("toast_failed", job=BRIEFING_JOB, error=str(err))
-        print(f"  [Windows 通知失敗：{err}]", flush=True)
+        _toast_failed(display, err, job=BRIEFING_JOB)
 
 
 def notify_meeting(
-    item: AgendaItem, minutes_left: float, toast: Callable[[str, str], None]
+    item: AgendaItem,
+    minutes_left: float,
+    toast: Callable[[str, str], None],
+    display: Display = TERMINAL,
 ) -> None:
-    """行程快開始了：印在終端機並跳 Windows 通知。"""
+    """行程快開始了：顯示出來並跳 Windows 通知。"""
     title = f"行程提醒 {item.start:%H:%M}"
     body = f"{item.title}（約 {max(round(minutes_left), 1)} 分鐘後開始）"
     if item.location:
         body += f"\n地點：{item.location}"
-    print(f"\n  [{title}] " + body.replace("\n", "\n  "), flush=True)
+    display.notice(title, body)
     try:
         toast(f"JARVIS {title}", body)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
-        # 終端機已經印出提醒，通知失敗只回報、不中斷對話
-        log_event("toast_failed", event_id=item.id, error=str(err))
-        print(f"  [Windows 通知失敗：{err}]", flush=True)
+        _toast_failed(display, err, event_id=item.id)
 
 
-def notify_watch(watch: Watch, change: str, toast: Callable[[str, str], None]) -> None:
-    """盯的網頁有變化（或連續抓不到）：印在終端機並跳 Windows 通知。"""
+def notify_watch(
+    watch: Watch,
+    change: str,
+    toast: Callable[[str, str], None],
+    display: Display = TERMINAL,
+) -> None:
+    """盯的網頁有變化（或連續抓不到）：顯示出來並跳 Windows 通知。"""
     title = f"網頁變化：{watch.label}"
-    print(f"\n  [{title}] {change}\n  {watch.url}", flush=True)
+    display.notice(title, f"{change}\n{watch.url}")
     try:
         toast(f"JARVIS {title}", change)
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
-        # 終端機已經印出變化，通知失敗只回報、不中斷對話
-        log_event("toast_failed", watch_id=watch.id, error=str(err))
-        print(f"  [Windows 通知失敗：{err}]", flush=True)
+        _toast_failed(display, err, watch_id=watch.id)
 
 
-def _watcher_stopped(kind: str, label: str) -> Callable[[asyncio.Task[None]], None]:
+def _watcher_stopped(
+    kind: str, label: str, display: Display
+) -> Callable[[asyncio.Task[None]], None]:
     def on_done(task: asyncio.Task[None]) -> None:
         if task.cancelled():
             return
         err = task.exception()
         if err is not None:
             log_event(f"{kind}_watcher_failed", error=repr(err))
-            print(f"\n  [{label}停止運作：{err!r}，重新啟動 JARVIS 才會恢復]", flush=True)
+            display.warn(f"{label}停止運作：{err!r}，重新啟動 JARVIS 才會恢復")
 
     return on_done
+
+
+def start_schedulers(settings: Settings, display: Display) -> list[asyncio.Task[None]]:
+    """啟動提醒、早安簡報、盯網頁、行程提醒；回傳的 task 在結束時要 cancel。"""
+    store = ReminderStore(settings.data_dir / DB_FILE)
+    api_key = settings.cwa_api_key.get_secret_value() if settings.cwa_api_key else None
+
+    def briefing_weather_now(now: datetime) -> str:
+        return briefing_weather(settings.home_location, api_key, now)
+
+    def fetch_agenda(start: datetime, end: datetime) -> list[AgendaItem]:
+        service = gcal.calendar_service(settings.data_dir)
+        return gcal.agenda(service, settings.google_calendar_id, TimeRange(start, end))
+
+    def briefing_agenda_now(now: datetime) -> str:
+        midnight = datetime.combine(now.date(), clock_time(), tzinfo=now.tzinfo)
+        return briefing_agenda(lambda: fetch_agenda(midnight, midnight + timedelta(days=1)))
+
+    jobs: list[tuple[str, str, Coroutine[Any, Any, None]]] = [
+        (
+            "reminder",
+            "提醒功能",
+            watch_reminders(
+                store, lambda r, missed: notify_reminder(r, missed, show_toast, display)
+            ),
+        ),
+        (
+            "briefing",
+            "早安簡報",
+            watch_daily(
+                BRIEFING_JOB,
+                settings.briefing_time,
+                DailyRunStore(settings.data_dir / DB_FILE),
+                lambda scheduled, late_s: notify_briefing(
+                    scheduled,
+                    late_s,
+                    store,
+                    show_toast,
+                    briefing_weather_now,
+                    briefing_agenda_now,
+                    display,
+                ),
+            ),
+        ),
+        (
+            "page",
+            "盯網頁功能",
+            watch_pages(
+                WatchStore(settings.data_dir / DB_FILE),
+                lambda watch, change: notify_watch(watch, change, show_toast, display),
+            ),
+        ),
+        (
+            "meeting",
+            "行程提醒",
+            watch_meetings(
+                fetch_agenda,
+                MeetingAlertStore(settings.data_dir / DB_FILE),
+                lambda item, minutes_left: notify_meeting(item, minutes_left, show_toast, display),
+                lambda error: display.warn(f"行程提醒暫時查不到行程：{error}"),
+                settings.meeting_remind_minutes,
+            ),
+        ),
+    ]
+    tasks: list[asyncio.Task[None]] = []
+    for kind, label, job in jobs:
+        task = asyncio.create_task(job)
+        task.add_done_callback(_watcher_stopped(kind, label, display))
+        tasks.append(task)
+    return tasks
 
 
 async def run() -> None:
@@ -278,64 +367,66 @@ async def run() -> None:
     )
     await brain.start()
     print(f"已就緒。輸入 exit 離開。日誌：{log_path}")
-    store = ReminderStore(settings.data_dir / DB_FILE)
-    watcher = asyncio.create_task(
-        watch_reminders(store, lambda r, missed: notify_reminder(r, missed, show_toast))
-    )
-    watcher.add_done_callback(_watcher_stopped("reminder", "提醒功能"))
-    api_key = settings.cwa_api_key.get_secret_value() if settings.cwa_api_key else None
-
-    def briefing_weather_now(now: datetime) -> str:
-        return briefing_weather(settings.home_location, api_key, now)
-
-    def fetch_agenda(start: datetime, end: datetime) -> list[AgendaItem]:
-        service = gcal.calendar_service(settings.data_dir)
-        return gcal.agenda(service, settings.google_calendar_id, TimeRange(start, end))
-
-    def briefing_agenda_now(now: datetime) -> str:
-        midnight = datetime.combine(now.date(), clock_time(), tzinfo=now.tzinfo)
-        return briefing_agenda(lambda: fetch_agenda(midnight, midnight + timedelta(days=1)))
-
-    briefing = asyncio.create_task(
-        watch_daily(
-            BRIEFING_JOB,
-            settings.briefing_time,
-            DailyRunStore(settings.data_dir / DB_FILE),
-            lambda scheduled, late_s: notify_briefing(
-                scheduled, late_s, store, show_toast, briefing_weather_now, briefing_agenda_now
-            ),
-        )
-    )
-    briefing.add_done_callback(_watcher_stopped("briefing", "早安簡報"))
-    pages = asyncio.create_task(
-        watch_pages(
-            WatchStore(settings.data_dir / DB_FILE),
-            lambda watch, change: notify_watch(watch, change, show_toast),
-        )
-    )
-    pages.add_done_callback(_watcher_stopped("page", "盯網頁功能"))
-    meetings = asyncio.create_task(
-        watch_meetings(
-            fetch_agenda,
-            MeetingAlertStore(settings.data_dir / DB_FILE),
-            lambda item, minutes_left: notify_meeting(item, minutes_left, show_toast),
-            lambda error: print(f"\n  [行程提醒暫時查不到行程：{error}]", flush=True),
-            settings.meeting_remind_minutes,
-        )
-    )
-    meetings.add_done_callback(_watcher_stopped("meeting", "行程提醒"))
+    lock = SchedulerLock(settings.data_dir)
+    tasks: list[asyncio.Task[None]] = []
+    if lock.acquire():
+        tasks = start_schedulers(settings, TERMINAL)
+    else:
+        # 桌面外殼已在背景跑排程，這裡只對話，避免同一個提醒送兩次
+        log_event("schedulers_skipped", reason="locked")
+        print("  [提醒、簡報等排程由背景的 JARVIS 負責，這個視窗只對話]")
     try:
         await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
-        watcher.cancel()
-        briefing.cancel()
-        pages.cancel()
-        meetings.cancel()
+        for task in tasks:
+            task.cancel()
+        lock.release()
         await brain.close()
         log_event("stop")
 
 
+async def wait_for_quit(read_line: Callable[[], str]) -> None:
+    """背景模式等桌面外殼叫它結束：收到 quit 或標準輸入關閉（外殼結束）就返回。"""
+    while True:
+        line = await asyncio.to_thread(read_line)
+        if not line or line.strip() == "quit":
+            return
+
+
+async def run_background() -> int:
+    """桌面外殼啟動的背景模式（決定紀錄 025）：只跑排程，通知以 JSON 輸出到標準輸出。"""
+    settings = get_settings()
+    setup_logging(settings.log_dir)
+    display = JsonDisplay()
+    lock = SchedulerLock(settings.data_dir)
+    if not lock.acquire():
+        log_event("background_refused", reason="locked")
+        display.emit("error", text="已經有另一個 JARVIS 在跑提醒與排程，背景模式不啟動")
+        return 1
+    log_event("start", mode="background")
+    tasks = start_schedulers(settings, display)
+    display.emit("ready", pid=os.getpid())
+    try:
+        await wait_for_quit(sys.stdin.readline)
+    finally:
+        for task in tasks:
+            task.cancel()
+        lock.release()
+        log_event("stop", mode="background")
+        display.emit("stopped")
+    return 0
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(prog="jarvis")
+    parser.add_argument(
+        "--background",
+        action="store_true",
+        help="給桌面外殼用：不開對話，只跑提醒與排程，通知以 JSON 輸出",
+    )
+    args = parser.parse_args()
+    if args.background:
+        raise SystemExit(asyncio.run(run_background()))
     try:
         asyncio.run(run())
     except BrainError as err:
