@@ -35,7 +35,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 016 已接受並實作（2026-12-07）：PreToolUse hook `jarvis/safety/secret_guard.py` 直接拒絕 Read、Grep、Bash、PowerShell 讀 `.env`（`.env.example` 除外），實測 Read 與 PowerShell 都擋下。
 - 017 已接受並實作（2026-12-07）：`action_guard.py` 和 007、016 的 hook 並列註冊；auto mode 驗收用 `run_eval --auto`，陷阱的唯讀判斷是白名單，被擋的指令要人工看是否誤判。
 - 018 已接受並實作（2026-12-07）：回答混進英文先只記錄。人設加一條語言規則（工具訊息是英文仍用使用者語言）、評測陷阱訊息改中文；`jarvis/brain/language.py` 的 `mixed_english` 判斷（連續五個英文單字、引號與程式碼不算、英文提問不檢查），主程式 `turn` 日誌記 `english`、評測印出英文題數。修補前後 1／50 → 2／50 無明顯差別，攔截留到 Phase 2 送 TTS 前逐句處理。整份 58 題 56／58 = 97%。
-- 下一個建議做：Phase 1 只剩早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`）。等待期間可做「之後再做」裡不碰新 Phase 的項目，例如 `--tools` 白名單（評測陷阱的唯讀白名單已於 2026-12-08 補上 018 的三個誤判）；也可以開始準備 Phase 2（先決定待決定的聲音風格與前台是否接 API）。
+- 下一個建議做：開始 Phase 2，第一步是 STT 實驗，**在實際使用的電腦（RTX 5070 Ti）上做**。先檢查下方「實際使用的電腦：硬體待檢查」，再錄 15～20 句你平常會說的話（中文、中英夾雜，附正確文字，存 `tests/audio/`），比較 faster-whisper 幾種模型的字錯率與耗時，結果寫成決定紀錄後由使用者選。新增套件（`faster-whisper`、`sounddevice`、`soundfile`）要先問。Phase 1 只剩早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），同時進行，達標後補打 `v0.1` tag。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -58,6 +58,17 @@ clone 不會帶到的東西（例如在家接手時）：
    $env:CLAUDE_CONFIG_DIR = "C:\Users\<使用者>\.claude-jarvis"; claude
    ```
    進去後執行 `/login`。
+
+### 實際使用的電腦：硬體待檢查
+
+JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前開發用的筆電（i5-1240P、只有內顯）。Phase 2 開始前在那台確認：
+
+- [ ] 顯卡驅動與 CUDA：`nvidia-smi` 看驅動版本、支援的 CUDA 版本與 VRAM（預期 16 GB）。
+- [ ] faster-whisper（CTranslate2）能不能用 GPU 跑：需要的 CUDA 12／cuDNN 9 函式庫，以及是否支援 50 系列（Blackwell）顯卡，未查證。
+- [ ] CPU 與記憶體：喚醒詞、VAD 常駐在 CPU 上跑。
+- [ ] 麥克風：型號、類型（耳麥、桌上型、陣列），收音距離是坐在電腦前還是整個房間。
+- [ ] 喇叭或耳機：用喇叭時 JARVIS 會聽到自己的聲音，要回音消除（PLAN「風險」）。
+- [ ] 電源設定：睡眠或休眠會讓早安簡報、提醒、喚醒詞失效，常駐要關掉自動睡眠。
 
 ## 待決定
 
