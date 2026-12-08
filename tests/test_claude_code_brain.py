@@ -15,6 +15,7 @@ from jarvis.brain.base import (
     PermissionDecision,
     PermissionRequest,
     TextDelta,
+    ToolResult,
     ToolUse,
     TurnDone,
 )
@@ -143,6 +144,50 @@ def test_parse_event_ignores_unrelated() -> None:
 def test_parse_event_error_result() -> None:
     events = parse_event({"type": "result", "subtype": "error_max_turns", "is_error": False})
     assert events == [TurnDone(result="", is_error=True, duration_ms=None)]
+
+
+def test_parse_event_tool_use_keeps_id() -> None:
+    event = {
+        "type": "assistant",
+        "message": {"content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}]},
+    }
+    assert parse_event(event) == [ToolUse("Bash", {}, "t1")]
+
+
+def test_parse_event_tool_results() -> None:
+    # 格式取自真實 Claude Code 輸出：內容可能是字串或 text 區塊清單
+    event = {
+        "type": "user",
+        "message": {
+            "role": "user",
+            "content": [
+                {"type": "tool_result", "tool_use_id": "t1", "content": "ok"},
+                {
+                    "type": "tool_result",
+                    "tool_use_id": "t2",
+                    "is_error": True,
+                    "content": [{"type": "text", "text": "第一行"}, {"type": "text", "text": "二"}],
+                },
+            ],
+        },
+    }
+    assert parse_event(event) == [
+        ToolResult("t1", False, "ok"),
+        ToolResult("t2", True, "第一行\n二"),
+    ]
+    assert parse_event({"type": "user", "message": {"content": "純文字"}}) == []
+
+
+def test_parse_event_result_lists_denied_tool_ids() -> None:
+    event = {
+        "type": "result",
+        "subtype": "success",
+        "result": "沒有關",
+        "permission_denials": [{"tool_name": "PowerShell", "tool_use_id": "t1", "tool_input": {}}],
+    }
+    [done] = parse_event(event)
+    assert isinstance(done, TurnDone)
+    assert done.denied_ids == ("t1",)
 
 
 def test_multiple_turns_on_one_process(fake_cli: list[str]) -> None:
@@ -385,6 +430,7 @@ def test_init_summary_lists_component_names() -> None:
         "type": "system",
         "subtype": "init",
         "claude_code_version": "9.9.9",
+        "permissionMode": "auto",
         "mcp_servers": [{"name": "claude.ai Gmail", "status": "needs-auth"}],
         "plugins": [{"name": "followups", "path": "x"}],
         "skills": ["design"],
@@ -392,6 +438,7 @@ def test_init_summary_lists_component_names() -> None:
     }
     assert init_summary(event) == {
         "claude_code_version": "9.9.9",
+        "permission_mode": "auto",
         "mcp_servers": ["claude.ai Gmail"],
         "plugins": ["followups"],
         "skills": ["design"],

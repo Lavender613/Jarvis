@@ -19,6 +19,17 @@ class ToolUse:
 
     name: str
     input: dict[str, Any] = field(default_factory=dict)
+    # 用來對應 ToolResult 與被拒絕的動作；沒有就是空字串
+    id: str = ""
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    """工具執行完的結果。被 hook 或使用者拒絕的動作也會收到，is_error 為 True。"""
+
+    tool_use_id: str
+    is_error: bool = False
+    content: str = ""
 
 
 @dataclass(frozen=True)
@@ -28,9 +39,11 @@ class TurnDone:
     result: str
     is_error: bool = False
     duration_ms: int | None = None
+    # 這一輪被 hook 擋下或使用者拒絕的工具呼叫 id
+    denied_ids: tuple[str, ...] = ()
 
 
-BrainEvent = TextDelta | ToolUse | TurnDone
+BrainEvent = TextDelta | ToolUse | ToolResult | TurnDone
 
 
 @dataclass(frozen=True)

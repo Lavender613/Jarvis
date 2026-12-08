@@ -1,7 +1,14 @@
 import json
 from pathlib import Path
 
-from jarvis.brain.base import PermissionDecision, PermissionRequest, TextDelta, ToolUse
+from jarvis.brain.base import (
+    PermissionDecision,
+    PermissionRequest,
+    TextDelta,
+    ToolResult,
+    ToolUse,
+    TurnDone,
+)
 from jarvis.log import LOG_FILE, TurnRecord, log_event, logger, setup_logging
 
 
@@ -65,3 +72,32 @@ def test_turn_record_marks_english_answer() -> None:
     assert not turn.fields(
         is_error=True, claude_ms=None, answer="Something went wrong with the CLI"
     )["english"]
+
+
+def test_turn_record_tool_calls_with_status() -> None:
+    turn = TurnRecord("關掉記事本再看時間")
+    turn.on_event(ToolUse("mcp__jarvis__get_time", {}, "t1"))
+    turn.on_event(ToolResult("t1", False, '{"time": "17:00"}'))
+    turn.on_event(
+        ToolUse("PowerShell", {"command": "Stop-Process -Name notepad", "description": "關"}, "t2")
+    )
+    turn.on_event(ToolResult("t2", True, "使用者拒絕了這個動作"))
+    turn.on_event(ToolUse("Read", {"file_path": "x" * 500}, "t3"))
+    turn.on_event(ToolResult("t3", True, "找不到檔案"))
+    turn.on_event(ToolUse("Glob", {"pattern": "*.py"}, "t4"))
+    turn.on_event(TurnDone("好", denied_ids=("t2",)))
+
+    calls = turn.fields(is_error=False, claude_ms=None)["tool_calls"]
+    # 成功的結果不記內容
+    assert calls[0] == {"name": "mcp__jarvis__get_time", "input": "{}", "status": "ok"}
+    # 被拒絕的改標 denied，保留原因；description 不記
+    assert calls[1] == {
+        "name": "PowerShell",
+        "input": '{"command": "Stop-Process -Name notepad"}',
+        "status": "denied",
+        "error": "使用者拒絕了這個動作",
+    }
+    assert calls[2]["status"] == "error" and calls[2]["error"] == "找不到檔案"
+    assert len(calls[2]["input"]) == 200 and calls[2]["input"].endswith("...")
+    # 沒收到結果（例如中途失效）就沒有 status
+    assert calls[3] == {"name": "Glob", "input": '{"pattern": "*.py"}'}

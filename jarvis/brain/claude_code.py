@@ -25,6 +25,7 @@ from jarvis.brain.base import (
     PermissionDecision,
     PermissionRequest,
     TextDelta,
+    ToolResult,
     ToolUse,
     TurnDone,
 )
@@ -157,24 +158,53 @@ def parse_event(event: dict[str, Any]) -> list[BrainEvent]:
     if kind == "assistant":
         blocks = event.get("message", {}).get("content", [])
         return [
-            ToolUse(b.get("name", ""), b.get("input") or {})
+            ToolUse(b.get("name", ""), b.get("input") or {}, b.get("id", ""))
             for b in blocks
             if b.get("type") == "tool_use"
         ]
+    if kind == "user":
+        # 工具結果以 user 訊息送回；使用者自己的話不會出現在輸出裡
+        blocks = event.get("message", {}).get("content", [])
+        if not isinstance(blocks, list):
+            return []
+        return [
+            ToolResult(b.get("tool_use_id", ""), bool(b.get("is_error")), _result_text(b))
+            for b in blocks
+            if isinstance(b, dict) and b.get("type") == "tool_result"
+        ]
     if kind == "result":
+        # hook 直接擋下（deny）與使用者拒絕都會列在 permission_denials
+        denials = event.get("permission_denials") or []
         return [
             TurnDone(
                 result=event.get("result") or "",
                 is_error=bool(event.get("is_error")) or event.get("subtype") != "success",
                 duration_ms=event.get("duration_ms"),
+                denied_ids=tuple(d.get("tool_use_id", "") for d in denials),
             )
         ]
     return []
 
 
+def _result_text(block: dict[str, Any]) -> str:
+    """tool_result 的內容可能是字串，也可能是 [{type: text, text: ...}] 清單。"""
+    content = block.get("content")
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(
+            c.get("text", "") for c in content if isinstance(c, dict) and c.get("type") == "text"
+        )
+    return ""
+
+
 def init_summary(event: dict[str, Any]) -> dict[str, Any]:
     """從 init 事件取出載入的元件名稱，用來確認隔離有沒有生效。"""
-    summary: dict[str, Any] = {"claude_code_version": event.get("claude_code_version")}
+    summary: dict[str, Any] = {
+        "claude_code_version": event.get("claude_code_version"),
+        # 確認 auto mode 真的生效（決定紀錄 003）
+        "permission_mode": event.get("permissionMode"),
+    }
     for key in _INIT_FIELDS:
         items = event.get(key) or []
         # mcp_servers、plugins 是物件，其餘是字串
