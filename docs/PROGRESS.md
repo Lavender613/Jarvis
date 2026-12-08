@@ -28,7 +28,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 
 ## 本階段待辦（Phase 4，見 025）
 
-- [ ] 外殼、系統列、開機自啟（2026-12-08 實作）：`desktop/`（Tauri 2），開 `uv run python -m jarvis --background`（只跑排程、通知以 JSON 輸出），視窗顯示狀態與最近通知，關視窗縮到系統列；`data/scheduler.lock` 讓排程只跑一份，終端機對話模式拿不到鎖就只對話。自動測過：外殼帶起 Python、第二份背景模式被擋、第二次開外殼不多跑、外殼被強制結束 Python 也結束。使用者實測：視窗「執行中」、終端機設的 2 分鐘提醒列進視窗。剩實測：通知只跳一次、開機自啟後重開機、系統列「結束」後 Python 也結束；實際使用的電腦要在那台自己 build（`desktop\` 執行 `npm install`、`npm run tauri build`）
+- [ ] 外殼、系統列、開機自啟（2026-12-08 實作）：`desktop/`（Tauri 2），開 `uv run python -m jarvis --background`（只跑排程、通知以 JSON 輸出），視窗顯示狀態與最近通知，關視窗縮到系統列；`data/scheduler.lock` 讓排程只跑一份，終端機對話模式拿不到鎖就只對話。自動測過：外殼帶起 Python、第二份背景模式被擋、第二次開外殼不多跑、外殼被強制結束 Python 也結束。使用者實測：視窗「執行中」、終端機設的 2 分鐘提醒列進視窗且 Windows 通知只跳一次、系統列「結束」後 Python 也結束。剩實測：勾選開機自啟後重開機（使用者之後測）；實際使用的電腦要在那台自己 build（`desktop\` 執行 `npm install`、`npm run tauri build`）
 - [ ] 對話與權限確認搬進視窗（下一步）
 - [ ] 設定頁
 - 音波動畫：Phase 2 語音完成後再做
