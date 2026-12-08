@@ -11,6 +11,7 @@ from datetime import time as clock_time
 from typing import Any
 
 from jarvis.brain.base import (
+    AskPermission,
     Brain,
     BrainError,
     PermissionDecision,
@@ -341,17 +342,21 @@ def start_schedulers(settings: Settings, display: Display) -> list[asyncio.Task[
     return tasks
 
 
-async def run() -> None:
-    settings = get_settings()
-    log_path = setup_logging(settings.log_dir)
-    conversation = Conversation()
-    brain = ClaudeCodeBrain(
+def make_brain(settings: Settings, ask_permission: AskPermission) -> Brain:
+    return ClaudeCodeBrain(
         cwd=settings.claude_workdir,
-        ask_permission=conversation.ask_permission,
+        ask_permission=ask_permission,
         permission_mode=settings.claude_permission_mode,
         config_dir=settings.claude_config_dir,
         memory_context=store_context(settings.data_dir / DB_FILE),
     )
+
+
+async def run() -> None:
+    settings = get_settings()
+    log_path = setup_logging(settings.log_dir)
+    conversation = Conversation()
+    brain = make_brain(settings, conversation.ask_permission)
     mode = settings.claude_permission_mode or "Claude Code 預設"
     config_dir = settings.claude_config_dir or "沿用目前環境"
     print(
@@ -385,16 +390,195 @@ async def run() -> None:
         log_event("stop")
 
 
-async def wait_for_quit(read_line: Callable[[], str]) -> None:
-    """背景模式等桌面外殼叫它結束：收到 quit 或標準輸入關閉（外殼結束）就返回。"""
-    while True:
-        line = await asyncio.to_thread(read_line)
-        if not line or line.strip() == "quit":
+def _permission_payload(request: PermissionRequest) -> dict[str, Any]:
+    """權限詢問轉成給視窗顯示的欄位；AskUserQuestion 附上題目與選項。"""
+    if request.tool_name == "AskUserQuestion":
+        questions = [
+            {
+                "header": q.get("header", ""),
+                "question": q.get("question", ""),
+                "multiSelect": bool(q.get("multiSelect")),
+                "options": [
+                    {"label": o.get("label", ""), "description": o.get("description") or ""}
+                    for o in q.get("options", [])
+                ],
+            }
+            for q in request.input.get("questions", [])
+        ]
+        return {"form": "question", "questions": questions}
+    return {
+        "form": "permission",
+        "title": request.title or request.tool_name,
+        "description": request.description or "",
+        "detail": _summarize(request.input, 300),
+    }
+
+
+class DesktopChat:
+    """桌面外殼模式的對話與權限確認（決定紀錄 026）。
+
+    外殼從標準輸入送來 say／permission，回答與權限詢問以 JSON 事件輸出；
+    Claude Code 啟動失敗或中途失效時只回報，下一句再重新啟動，不影響排程。
+    """
+
+    def __init__(self, display: JsonDisplay, idle_limit_s: float) -> None:
+        self.display = display
+        self.idle_limit_s = idle_limit_s
+        self.brain: Brain | None = None
+        self.turn: TurnRecord | None = None
+        self._inbox: asyncio.Queue[str] = asyncio.Queue()
+        self._pending: dict[str, tuple[PermissionRequest, asyncio.Future[PermissionDecision]]] = {}
+        self._next_id = 0
+        self._last_turn_end: float | None = None
+
+    async def ask_permission(self, request: PermissionRequest) -> PermissionDecision:
+        self._next_id += 1
+        request_id = f"p{self._next_id}"
+        future: asyncio.Future[PermissionDecision] = asyncio.get_running_loop().create_future()
+        self._pending[request_id] = (request, future)
+        start = time.perf_counter()
+        self.display.emit("permission_request", id=request_id, **_permission_payload(request))
+        try:
+            decision = await future
+        finally:
+            self._pending.pop(request_id, None)
+        if self.turn is not None:
+            self.turn.on_permission(request, decision, time.perf_counter() - start)
+        return decision
+
+    def deny_pending(self, message: str = "視窗已關閉，沒有人確認，已拒絕") -> None:
+        for _, future in self._pending.values():
+            if not future.done():
+                future.set_result(PermissionDecision(allow=False, message=message))
+
+    def handle_line(self, line: str) -> bool:
+        """處理外殼送來的一行；收到 quit 回 False。要在事件迴圈的執行緒裡呼叫。"""
+        stripped = line.strip()
+        if not stripped:
+            return True
+        if stripped == "quit":
+            return False
+        try:
+            data = json.loads(stripped)
+        except json.JSONDecodeError:
+            data = None
+        if not isinstance(data, dict):
+            log_event("desktop_bad_command", line=stripped[:200])
+            self.display.warn(f"看不懂外殼送來的指令：{stripped[:100]}")
+            return True
+        kind = data.get("type")
+        if kind == "say":
+            text = str(data.get("text", "")).strip()
+            if text:
+                self._inbox.put_nowait(text)
+        elif kind == "permission":
+            self._resolve(data)
+        else:
+            log_event("desktop_bad_command", line=stripped[:200])
+            self.display.warn(f"不認得的指令類型：{kind}")
+        return True
+
+    def _resolve(self, data: dict[str, Any]) -> None:
+        entry = self._pending.get(str(data.get("id")))
+        if entry is None or entry[1].done():
+            self.display.warn("這個確認已經回覆過或不存在")
             return
+        request, future = entry
+        answers = data.get("answers")
+        if data.get("allow") is not True:
+            decision = PermissionDecision(allow=False, message="使用者拒絕了這個動作")
+        elif request.tool_name != "AskUserQuestion":
+            decision = PermissionDecision(allow=True)
+        elif isinstance(answers, dict):
+            clean = {str(k): str(v) for k, v in answers.items()}  # pyright: ignore[reportUnknownVariableType]
+            decision = PermissionDecision(
+                allow=True, updated_input={**request.input, "answers": clean}
+            )
+        else:
+            decision = PermissionDecision(allow=False, message="沒有收到回答")
+        future.set_result(decision)
+
+    async def read_commands(self, read_line: Callable[[], str]) -> None:
+        """讀外殼的指令，直到收到 quit 或標準輸入關閉（外殼結束）。"""
+        while True:
+            line = await asyncio.to_thread(read_line)
+            if not line or not self.handle_line(line):
+                return
+
+    async def _ensure_brain(self, factory: Callable[[AskPermission], Brain]) -> Brain | None:
+        if self.brain is not None:
+            return self.brain
+        brain = factory(self.ask_permission)
+        try:
+            await brain.start()
+        except BrainError as err:
+            log_event("chat_failed", stage="start", error=str(err))
+            self.display.emit("chat_error", text=f"Claude Code 無法啟動：{err}")
+            await brain.close()
+            return None
+        self.brain = brain
+        self.display.emit("chat_ready")
+        return brain
+
+    async def _drop_brain(self) -> None:
+        brain, self.brain = self.brain, None
+        if brain is not None:
+            await brain.close()
+
+    async def run(self, factory: Callable[[AskPermission], Brain]) -> None:
+        """先啟動 Claude Code，之後一句一句處理外殼送來的話。"""
+        await self._ensure_brain(factory)
+        while True:
+            text = await self._inbox.get()
+            brain = await self._ensure_brain(factory)
+            if brain is not None:
+                await self._say(brain, text)
+
+    async def _say(self, brain: Brain, text: str) -> None:
+        idle_s = None if self._last_turn_end is None else time.monotonic() - self._last_turn_end
+        reason = reset_reason(text, idle_s, self.idle_limit_s)
+        turn: TurnRecord | None = None
+        try:
+            if reason is not None:
+                await _reset(brain, reason)
+                self.display.emit("reset", reason=reason)
+            if reason == "user":
+                self.display.emit("turn_done", is_error=False, error=None, timing="")
+                return
+            turn = self.turn = TurnRecord(text)
+            async for event in brain.ask(text):
+                turn.on_event(event)
+                if isinstance(event, TextDelta):
+                    self.display.emit("text", text=event.text)
+                elif isinstance(event, ToolUse):
+                    self.display.emit("tool", name=event.name, detail=_summarize(event.input))
+                elif isinstance(event, TurnDone):
+                    fields = turn.fields(
+                        is_error=event.is_error, claude_ms=event.duration_ms, answer=event.result
+                    )
+                    log_event("turn", source="desktop", **fields)
+                    self.display.emit(
+                        "turn_done",
+                        is_error=event.is_error,
+                        error=event.result if event.is_error else None,
+                        timing=_timing(fields),
+                    )
+        except BrainError as err:
+            fields = turn.fields(is_error=True, claude_ms=None) if turn else {"text": text}
+            log_event("turn_failed", source="desktop", **fields, error=str(err))
+            self.display.emit("chat_error", text=f"Claude Code 中途失效：{err}，下一句會重新啟動")
+            await self._drop_brain()
+        finally:
+            self.turn = None
+            self._last_turn_end = time.monotonic()
+
+    async def close(self) -> None:
+        self.deny_pending()
+        await self._drop_brain()
 
 
 async def run_background() -> int:
-    """桌面外殼啟動的背景模式（決定紀錄 025）：只跑排程，通知以 JSON 輸出到標準輸出。"""
+    """桌面外殼啟動的背景模式（決定紀錄 025、026）：跑排程與對話，事件以 JSON 輸出到標準輸出。"""
     settings = get_settings()
     setup_logging(settings.log_dir)
     display = JsonDisplay()
@@ -406,11 +590,18 @@ async def run_background() -> int:
     log_event("start", mode="background")
     tasks = start_schedulers(settings, display)
     display.emit("ready", pid=os.getpid())
+    chat = DesktopChat(display, settings.idle_reset_minutes * 60)
+    chat_task = asyncio.create_task(chat.run(lambda ask: make_brain(settings, ask)))
+    chat_task.add_done_callback(_watcher_stopped("chat", "對話功能", display))
     try:
-        await wait_for_quit(sys.stdin.readline)
+        await chat.read_commands(sys.stdin.readline)
     finally:
-        for task in tasks:
+        # 先拒絕還在等的確認，Claude Code 才不會卡在等回覆
+        chat.deny_pending()
+        for task in [chat_task, *tasks]:
             task.cancel()
+        await asyncio.gather(chat_task, return_exceptions=True)
+        await chat.close()
         lock.release()
         log_event("stop", mode="background")
         display.emit("stopped")
@@ -422,7 +613,7 @@ def main() -> None:
     parser.add_argument(
         "--background",
         action="store_true",
-        help="給桌面外殼用：不開對話，只跑提醒與排程，通知以 JSON 輸出",
+        help="給桌面外殼用：跑提醒、排程與對話，輸入輸出都是每行一筆 JSON",
     )
     args = parser.parse_args()
     if args.background:

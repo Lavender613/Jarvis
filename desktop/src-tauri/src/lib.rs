@@ -1,8 +1,8 @@
-//! JARVIS 桌面外殼（決定紀錄 025）：系統列、開機自啟，並管理背景的 Python 主程式。
+//! JARVIS 桌面外殼（決定紀錄 025、026）：系統列、開機自啟，並管理背景的 Python 主程式。
 //!
 //! Python 以 `uv run python -m jarvis --background` 啟動，標準輸出每行一筆 JSON 事件
-//! （ready／notice／warning／error／stopped），外殼存最近幾筆並轉給視窗顯示；
-//! 要結束時寫入 `quit` 並關閉標準輸入，等它自己收尾。
+//! （通知、狀態、對話與權限詢問），外殼轉給視窗顯示；視窗的輸入與權限回覆由外殼
+//! 寫進 Python 的標準輸入（每行一筆 JSON）。要結束時寫入 `quit` 並關閉標準輸入，等它自己收尾。
 
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Write};
@@ -20,8 +20,11 @@ use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 /// 視窗最多保留幾筆事件
 const HISTORY_LIMIT: usize = 50;
-/// 送出 quit 後等 Python 自己結束的時間，超過就強制結束
-const QUIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// 送出 quit 後等 Python 自己結束的時間，超過就強制結束；
+/// 要比 Python 等 Claude Code 結束的 10 秒長，否則 Python 來不及收尾
+const QUIT_TIMEOUT: Duration = Duration::from_secs(15);
+/// 對話過程的事件只轉給視窗、不存進歷史，避免逐字串流把通知擠掉
+const CHAT_EVENTS: [&str; 5] = ["text", "tool", "turn_done", "permission_request", "reset"];
 /// 開機自啟時帶的參數：只放系統列、不開視窗
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -55,15 +58,38 @@ fn now() -> u64 {
 }
 
 fn record(app: &AppHandle, event: Value) {
-    let state = app.state::<BackendState>();
-    let mut backend = state.lock().unwrap();
-    backend.history.push_back(event.clone());
-    while backend.history.len() > HISTORY_LIMIT {
-        backend.history.pop_front();
+    let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
+    if !CHAT_EVENTS.contains(&kind) {
+        let state = app.state::<BackendState>();
+        let mut backend = state.lock().unwrap();
+        backend.history.push_back(event.clone());
+        while backend.history.len() > HISTORY_LIMIT {
+            backend.history.pop_front();
+        }
     }
-    drop(backend);
+    // 縮在系統列時看不到詢問，Claude Code 會一直等，所以直接叫出視窗
+    if kind == "permission_request" {
+        show_main_window(app);
+    }
     // 視窗沒開時送不出去沒關係，下次開視窗會從 history 補
     let _ = app.emit("jarvis-event", event);
+}
+
+/// JSON 轉成純 ASCII（非 ASCII 字元寫成 \uXXXX），和 Python 的輸出一致，
+/// 避免 Windows 管線依系統字碼頁解碼造成亂碼
+fn ascii_json(value: &Value) -> String {
+    let mut out = String::new();
+    for c in value.to_string().chars() {
+        if c.is_ascii() {
+            out.push(c);
+        } else {
+            let mut units = [0u16; 2];
+            for unit in c.encode_utf16(&mut units) {
+                out.push_str(&format!("\\u{unit:04x}"));
+            }
+        }
+    }
+    out
 }
 
 fn shell_event(kind: &str, text: String) -> Value {
@@ -189,6 +215,20 @@ fn recent_events(state: tauri::State<'_, BackendState>) -> Vec<Value> {
     state.lock().unwrap().history.iter().cloned().collect()
 }
 
+/// 視窗的輸入（say）與權限回覆（permission）寫給 Python，格式見決定紀錄 026
+#[tauri::command]
+fn send_to_backend(state: tauri::State<'_, BackendState>, message: Value) -> Result<(), String> {
+    let mut backend = state.lock().unwrap();
+    let Some(stdin) = backend.stdin.as_mut() else {
+        return Err("JARVIS 背景程式沒有在執行".to_string());
+    };
+    let line = ascii_json(&message) + "\n";
+    stdin
+        .write_all(line.as_bytes())
+        .and_then(|()| stdin.flush())
+        .map_err(|err| format!("送不到 JARVIS 背景程式：{err}"))
+}
+
 #[tauri::command]
 fn restart_backend(app: AppHandle) {
     stop_backend(&app);
@@ -268,6 +308,21 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ascii_json_escapes_non_ascii() {
+        let line = ascii_json(&json!({ "type": "say", "text": "幾點了 😀" }));
+        assert!(line.is_ascii());
+        assert_eq!(
+            serde_json::from_str::<Value>(&line).unwrap()["text"],
+            "幾點了 😀"
+        );
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -280,7 +335,11 @@ pub fn run() {
             Some(vec![HIDDEN_ARG]),
         ))
         .manage(BackendState::default())
-        .invoke_handler(tauri::generate_handler![recent_events, restart_backend])
+        .invoke_handler(tauri::generate_handler![
+            recent_events,
+            send_to_backend,
+            restart_backend
+        ])
         .setup(|app| {
             build_tray(app.handle())?;
             if !std::env::args().any(|arg| arg == HIDDEN_ARG) {
