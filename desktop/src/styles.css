@@ -1,28 +1,43 @@
+/* 風格三「Windows 原生」：照 Windows 11 深色 Fluent 的層次、圓角與控制項，看起來就像系統內建的 App */
 :root {
-  font-family: "Microsoft JhengHei UI", "Segoe UI", sans-serif;
-  font-size: 15px;
-  line-height: 1.5;
-  color: #1f2328;
-  background: #f6f7f9;
+  --base: #202020;
+  --layer: #2b2b2b;
+  --layer-alt: #323232;
+  --layer-hover: #3a3a3a;
+  --stroke: rgba(255, 255, 255, 0.07);
+  --stroke-control: rgba(255, 255, 255, 0.12);
+  --text: rgba(255, 255, 255, 0.92);
+  --text-2: rgba(255, 255, 255, 0.72);
+  --muted: rgba(255, 255, 255, 0.52);
+  --accent: #99a5ff;
+  --accent-hover: #b0b9ff;
+  --on-accent: #11153a;
+  --ok: #6ccb5f;
+  --caution: #fce100;
+  --caution-bg: #433519;
+  --critical: #ff99a4;
+  --critical-bg: #442726;
+  --font: "Segoe UI Variable Text", "Segoe UI", "Microsoft JhengHei UI", sans-serif;
+  --display: "Segoe UI Variable Display", "Segoe UI", "Microsoft JhengHei UI", sans-serif;
+  --mono: "Cascadia Mono", "Consolas", "Microsoft JhengHei UI", monospace;
+
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--text);
+  background: var(--base);
+  color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color: #e6e6e6;
-    background: #1b1d21;
-  }
-  .event,
-  .msg.jarvis,
-  .card,
-  textarea,
-  input,
-  button {
-    background: #25282d !important;
-    color: inherit;
-  }
-  .msg.user {
-    background: #1f4b7a !important;
-  }
+/* 有設定 display 的元素也要能用 hidden 藏起來 */
+[hidden] {
+  display: none !important;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 html,
@@ -32,86 +47,263 @@ body {
 
 body {
   margin: 0;
-  padding: 16px 20px 12px;
-  box-sizing: border-box;
+  padding: 14px 16px 12px;
   display: flex;
   flex-direction: column;
+  background: var(--base);
 }
+
+::selection {
+  background: rgba(153, 165, 255, 0.45);
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- 標題列 ---------- */
 
 header {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
 }
 
 h1 {
   margin: 0;
-  font-size: 1.4rem;
-  letter-spacing: 0.08em;
-}
-
-h2 {
-  font-size: 1rem;
-  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 1.43rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--text);
 }
 
 .status {
   display: flex;
   align-items: center;
   gap: 8px;
+  min-height: 30px;
+  font-size: 0.86rem;
+  color: var(--text-2);
 }
 
 .dot {
+  flex-shrink: 0;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #9aa0a6;
+  background: var(--muted);
+}
+.dot[data-status="starting"] {
+  background: transparent;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  animation: spin 0.9s linear infinite;
 }
 .dot[data-status="running"] {
-  background: #2da44e;
+  background: var(--ok);
 }
-.dot[data-status="error"],
+.dot[data-status="error"] {
+  background: var(--critical);
+}
 .dot[data-status="stopped"] {
-  background: #cf222e;
+  background: transparent;
+  border: 2px solid var(--muted);
 }
 
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------- 按鈕與輸入框 ---------- */
+
 button {
-  padding: 2px 10px;
+  min-height: 32px;
+  padding: 4px 14px;
   font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--stroke-control);
+  border-top-color: rgba(255, 255, 255, 0.16);
+  border-radius: 4px;
   cursor: pointer;
+}
+button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.09);
+}
+button:active:not(:disabled) {
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.04);
+}
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+button:disabled {
+  color: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: var(--stroke);
+  cursor: default;
+}
+button.primary,
+.option.chosen {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: transparent;
+  border-bottom-color: rgba(0, 0, 0, 0.25);
+}
+button.primary:hover:not(:disabled),
+.option.chosen:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+button.primary:disabled,
+.option.chosen:disabled {
+  color: rgba(255, 255, 255, 0.5);
+  background: rgba(153, 165, 255, 0.35);
 }
 
 #restart {
   margin-left: auto;
+  min-height: 26px;
+  padding: 1px 12px;
+  font-size: 0.82rem;
 }
+
+textarea,
+input:not([type="checkbox"]) {
+  font: inherit;
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--stroke-control);
+  border-bottom-color: rgba(255, 255, 255, 0.45);
+  border-radius: 4px;
+  outline: none;
+}
+textarea:hover:not(:disabled),
+input:not([type="checkbox"]):hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+}
+/* Fluent 的焦點：底線變成兩條粗的強調色 */
+textarea:focus,
+input:not([type="checkbox"]):focus {
+  background: #1c1c1c;
+  border-bottom-color: var(--accent);
+  box-shadow: inset 0 -1px 0 var(--accent);
+}
+textarea::placeholder,
+input::placeholder {
+  color: var(--muted);
+}
+textarea:disabled,
+input:disabled {
+  color: rgba(255, 255, 255, 0.36);
+  background: rgba(255, 255, 255, 0.03);
+  border-color: var(--stroke);
+}
+
+/* 核取方塊做成 Windows 的切換開關 */
+input[type="checkbox"] {
+  appearance: none;
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.1);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+input[type="checkbox"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.8);
+  transition: left 0.15s;
+}
+input[type="checkbox"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+input[type="checkbox"]:checked::before {
+  left: 23px;
+  background: var(--on-accent);
+}
+input[type="checkbox"]:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* ---------- 分頁 ---------- */
 
 .tabs {
   display: flex;
   gap: 4px;
-  margin-top: 8px;
-  border-bottom: 1px solid #d0d7de;
+  margin-top: 6px;
 }
 .tabs button {
+  position: relative;
+  min-height: 34px;
+  padding: 4px 14px;
+  color: var(--text-2);
+  background: transparent;
   border: none;
-  background: none;
-  padding: 4px 12px;
-  border-bottom: 2px solid transparent;
+  border-radius: 6px;
+}
+.tabs button:hover:not(:disabled) {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.06);
 }
 .tabs button.active {
-  border-bottom-color: #0969da;
-  font-weight: bold;
+  color: var(--text);
+  font-weight: 600;
+}
+/* 選取中的分頁：底下一條短的圓角強調色 */
+.tabs button.active::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 2px;
+  width: 16px;
+  height: 3px;
+  margin-left: -8px;
+  border-radius: 2px;
+  background: var(--accent);
 }
 
 .badge {
   display: inline-block;
-  min-width: 1.2em;
+  min-width: 16px;
+  height: 16px;
+  margin-left: 4px;
   padding: 0 4px;
   border-radius: 8px;
-  background: #cf222e;
-  color: #fff;
-  font-size: 0.75rem;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.72rem;
+  font-weight: 600;
+  line-height: 16px;
   text-align: center;
+  vertical-align: 1px;
 }
 
 .tab {
@@ -120,108 +312,22 @@ button {
   overflow-y: auto;
 }
 
+/* ---------- 對話 ---------- */
+
 #tab-chat:not([hidden]) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  /* 對話區是一塊比底色亮一階的圓角面板 */
+  background: #272727;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
 }
 
 #messages {
   flex: 1;
   overflow-y: auto;
-  padding-bottom: 8px;
-}
-
-.msg {
-  max-width: 85%;
-  border-radius: 8px;
-  padding: 6px 10px;
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.msg p {
-  margin: 0;
-}
-.msg.user {
-  align-self: flex-end;
-  background: #ddf4ff;
-}
-.msg.jarvis {
-  align-self: flex-start;
-  background: #fff;
-}
-.msg.system {
-  align-self: center;
-  max-width: 100%;
-  padding: 0 4px;
-  color: #8a8f98;
-  font-size: 0.85rem;
-}
-.msg.system.tool {
-  align-self: flex-start;
-}
-.msg.system.error {
-  color: #cf222e;
-}
-
-.card {
-  align-self: stretch;
-  max-width: 100%;
-  background: #fff;
-  border-left: 4px solid #bf8700;
-}
-.card.waiting {
-  box-shadow: 0 0 0 2px #bf8700;
-}
-.card p,
-.card pre {
-  margin: 4px 0 0;
-}
-.card pre {
-  font-size: 0.8rem;
-  white-space: pre-wrap;
-  word-break: break-all;
-}
-.card .result {
-  color: #8a8f98;
-}
-.actions,
-.options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 6px;
-}
-.question + .question {
-  margin-top: 8px;
-}
-.option.chosen,
-button.primary {
-  background: #0969da !important;
-  color: #fff;
-  border-color: #0969da;
-}
-.typed {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 6px;
-  font: inherit;
-}
-
-#composer {
-  display: flex;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid #d0d7de;
-}
-#composer textarea {
-  flex: 1;
-  resize: none;
-  font: inherit;
-}
-
-.muted {
-  color: #8a8f98;
+  padding: 12px 8px 12px 12px;
 }
 
 ol {
@@ -233,76 +339,327 @@ ol {
   gap: 8px;
 }
 
+.msg {
+  max-width: 84%;
+  padding: 7px 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.msg p {
+  margin: 0;
+}
+
+.msg.user {
+  align-self: flex-end;
+  color: var(--on-accent);
+  background: var(--accent);
+  border-radius: 12px 12px 4px 12px;
+}
+.msg.jarvis {
+  align-self: flex-start;
+  background: var(--layer-alt);
+  border: 1px solid var(--stroke);
+  border-radius: 12px 12px 12px 4px;
+}
+
+.msg.system {
+  align-self: center;
+  max-width: 100%;
+  padding: 0 4px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.msg.system.tool {
+  align-self: flex-start;
+  padding: 2px 10px;
+  font-size: 0.78rem;
+  color: var(--text-2);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--stroke);
+  border-radius: 10px;
+}
+.msg.system.tool::before {
+  content: "⚙ ";
+  color: var(--accent);
+}
+.msg.system.timing {
+  font-family: var(--mono);
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.4);
+}
+/* 錯誤：Fluent 的 InfoBar（嚴重） */
+.msg.system.error {
+  align-self: stretch;
+  padding: 8px 12px 8px 36px;
+  position: relative;
+  font-size: 0.86rem;
+  color: var(--text);
+  background: var(--critical-bg);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+}
+.msg.system.error::before {
+  content: "✕";
+  position: absolute;
+  left: 11px;
+  top: 10px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--critical);
+  color: var(--critical-bg);
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* 權限詢問卡片：Fluent 的 InfoBar（警告） */
+.card {
+  align-self: stretch;
+  max-width: 100%;
+  padding: 12px 14px;
+  background: var(--layer);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+}
+.card.waiting {
+  background: var(--caution-bg);
+  border-color: rgba(252, 225, 0, 0.25);
+}
+.card > strong,
+.question > strong {
+  display: block;
+  font-weight: 600;
+  color: var(--text);
+}
+.card.waiting > strong::before {
+  content: "!";
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--caution);
+  color: #000;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.card p,
+.card pre {
+  margin: 6px 0 0;
+}
+.card p {
+  color: var(--text-2);
+}
+.card pre {
+  padding: 8px 10px;
+  font-family: var(--mono);
+  font-size: 0.8rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+  color: var(--text);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--stroke);
+  border-radius: 4px;
+}
+.card .result {
+  margin-top: 8px;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+.actions,
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.question + .question {
+  margin-top: 14px;
+}
+.typed {
+  display: block;
+  width: 100%;
+  min-height: 32px;
+  margin-top: 8px;
+  padding: 4px 10px;
+}
+
+#composer {
+  display: flex;
+  gap: 8px;
+  padding: 10px;
+  border-top: 1px solid var(--stroke);
+  background: #2c2c2c;
+}
+#composer textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  resize: none;
+}
+#composer button {
+  align-self: flex-end;
+  min-width: 64px;
+  height: 32px;
+}
+#composer button:not(:disabled) {
+  color: var(--on-accent);
+  background: var(--accent);
+  border-color: transparent;
+}
+#composer button:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.muted {
+  color: var(--muted);
+}
+
+/* ---------- 通知 ---------- */
+
+#tab-notices {
+  padding-top: 2px;
+}
+#tab-notices > .muted {
+  margin: 40px 20px;
+  text-align: center;
+}
+#events {
+  gap: 4px;
+  padding-right: 4px;
+}
+
+/* 通知像 Windows 通知中心的卡片 */
 .event {
-  background: #fff;
-  border-left: 4px solid #0969da;
-  border-radius: 6px;
-  padding: 8px 12px;
+  position: relative;
+  padding: 10px 14px 10px 16px;
+  background: var(--layer);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
 }
-.event.warning {
-  border-color: #bf8700;
+.event::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 12px;
+  width: 3px;
+  border-radius: 0 2px 2px 0;
+  background: var(--accent);
 }
-.event.error,
-.event.exited {
-  border-color: #cf222e;
+.event.warning::before {
+  background: var(--caution);
+}
+.event.error::before,
+.event.exited::before {
+  background: var(--critical);
 }
 .event.stderr,
 .event.output {
-  border-color: #9aa0a6;
-  font-size: 0.85rem;
+  background: transparent;
+}
+.event.stderr::before,
+.event.output::before {
+  background: rgba(255, 255, 255, 0.25);
+}
+.event.stderr p,
+.event.output p {
+  font-family: var(--mono);
+  font-size: 0.76rem;
+  color: var(--muted);
 }
 
 .event .head {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
   gap: 8px;
 }
-
+.event strong {
+  font-weight: 600;
+}
 .event time {
-  color: #8a8f98;
-  font-size: 0.85rem;
+  font-size: 0.76rem;
+  color: var(--muted);
   white-space: nowrap;
 }
-
 .event p {
-  margin: 4px 0 0;
+  margin: 2px 0 0;
   white-space: pre-wrap;
   word-break: break-word;
+  color: var(--text-2);
 }
 
+/* ---------- 設定 ---------- */
+
+#tab-settings {
+  padding-top: 4px;
+}
 #settings-form {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
+#settings-form > .muted {
+  margin: 0 2px;
+  font-size: 0.8rem;
+}
+/* 照 Windows 設定 App：每個項目一張卡，彼此間隔 2px */
 #settings-fields {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 2px;
+}
+#settings-fields > .muted {
+  margin: 0;
+  padding: 14px 16px;
+  background: var(--layer);
+  border-radius: 6px;
 }
 .field {
   display: flex;
   align-items: center;
   gap: 12px;
 }
+#settings-fields .field {
+  min-height: 52px;
+  padding: 8px 14px 8px 16px;
+  background: var(--layer);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+}
 .field > span {
-  width: 11em;
-  flex-shrink: 0;
+  flex: 1;
+  min-width: 0;
 }
 .field input:not([type="checkbox"]) {
-  flex: 1;
-  max-width: 20em;
-  font: inherit;
-  padding: 2px 6px;
+  width: 11.5em;
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 3px 10px;
 }
 .field.toggle {
+  flex-direction: row-reverse;
+  justify-content: space-between;
+  min-height: 52px;
   margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #d0d7de;
+  padding: 8px 14px 8px 16px;
+  background: var(--layer);
+  border: 1px solid var(--stroke);
+  border-radius: 6px;
+  cursor: pointer;
 }
-.field.toggle > span {
-  width: auto;
+#settings-result {
+  font-size: 0.86rem;
 }
 #settings-result.error {
-  color: #cf222e;
+  color: var(--critical);
 }
