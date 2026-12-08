@@ -3,7 +3,8 @@ import json
 import subprocess
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
+from datetime import time as clock_time
 from typing import Any
 
 from jarvis.brain.base import (
@@ -20,11 +21,14 @@ from jarvis.config import get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
 from jarvis.memory.context import store_context
 from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
-from jarvis.scheduler.briefing import briefing_weather, compose_briefing
+from jarvis.scheduler.briefing import briefing_agenda, briefing_weather, compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
+from jarvis.scheduler.meetings import MeetingAlertStore, watch_meetings
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
 from jarvis.scheduler.watches import Watch, WatchStore, watch_pages
+from jarvis.tools import gcal
+from jarvis.tools.gcal import AgendaItem, TimeRange
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
 YES_WORDS = {"y", "yes", "是", "好", "可以"}
@@ -186,13 +190,15 @@ def notify_briefing(
     store: ReminderStore,
     toast: Callable[[str, str], None],
     weather: Callable[[datetime], str],
+    agenda: Callable[[datetime], str],
 ) -> None:
     """早安簡報時間到：印在終端機並跳 Windows 通知；晚送時標明晚了多久。
 
-    weather 傳入目前時間、回傳一行天氣（查不到時是原因），在執行緒裡呼叫，連網不會卡住對話。
+    weather、agenda 傳入目前時間、回傳天氣與今天行程的文字（查不到時是原因），
+    在執行緒裡呼叫，連網不會卡住對話。
     """
     now = datetime.now().astimezone()
-    body = compose_briefing(now, store.pending(), weather(now))
+    body = compose_briefing(now, store.pending(), weather(now), agenda(now))
     label = "早安簡報"
     if late_s > ON_TIME_WITHIN_S:
         label += f"（原定 {scheduled:%H:%M}，晚了 {round(late_s / 60)} 分鐘）"
@@ -202,6 +208,23 @@ def notify_briefing(
     except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
         # 終端機已經印出簡報，通知失敗只回報、不中斷對話
         log_event("toast_failed", job=BRIEFING_JOB, error=str(err))
+        print(f"  [Windows 通知失敗：{err}]", flush=True)
+
+
+def notify_meeting(
+    item: AgendaItem, minutes_left: float, toast: Callable[[str, str], None]
+) -> None:
+    """行程快開始了：印在終端機並跳 Windows 通知。"""
+    title = f"行程提醒 {item.start:%H:%M}"
+    body = f"{item.title}（約 {max(round(minutes_left), 1)} 分鐘後開始）"
+    if item.location:
+        body += f"\n地點：{item.location}"
+    print(f"\n  [{title}] " + body.replace("\n", "\n  "), flush=True)
+    try:
+        toast(f"JARVIS {title}", body)
+    except (RuntimeError, OSError, subprocess.TimeoutExpired) as err:
+        # 終端機已經印出提醒，通知失敗只回報、不中斷對話
+        log_event("toast_failed", event_id=item.id, error=str(err))
         print(f"  [Windows 通知失敗：{err}]", flush=True)
 
 
@@ -265,13 +288,21 @@ async def run() -> None:
     def briefing_weather_now(now: datetime) -> str:
         return briefing_weather(settings.home_location, api_key, now)
 
+    def fetch_agenda(start: datetime, end: datetime) -> list[AgendaItem]:
+        service = gcal.calendar_service(settings.data_dir)
+        return gcal.agenda(service, settings.google_calendar_id, TimeRange(start, end))
+
+    def briefing_agenda_now(now: datetime) -> str:
+        midnight = datetime.combine(now.date(), clock_time(), tzinfo=now.tzinfo)
+        return briefing_agenda(lambda: fetch_agenda(midnight, midnight + timedelta(days=1)))
+
     briefing = asyncio.create_task(
         watch_daily(
             BRIEFING_JOB,
             settings.briefing_time,
             DailyRunStore(settings.data_dir / DB_FILE),
             lambda scheduled, late_s: notify_briefing(
-                scheduled, late_s, store, show_toast, briefing_weather_now
+                scheduled, late_s, store, show_toast, briefing_weather_now, briefing_agenda_now
             ),
         )
     )
@@ -283,12 +314,23 @@ async def run() -> None:
         )
     )
     pages.add_done_callback(_watcher_stopped("page", "盯網頁功能"))
+    meetings = asyncio.create_task(
+        watch_meetings(
+            fetch_agenda,
+            MeetingAlertStore(settings.data_dir / DB_FILE),
+            lambda item, minutes_left: notify_meeting(item, minutes_left, show_toast),
+            lambda error: print(f"\n  [行程提醒暫時查不到行程：{error}]", flush=True),
+            settings.meeting_remind_minutes,
+        )
+    )
+    meetings.add_done_callback(_watcher_stopped("meeting", "行程提醒"))
     try:
         await chat(brain, conversation, settings.idle_reset_minutes * 60)
     finally:
         watcher.cancel()
         briefing.cancel()
         pages.cancel()
+        meetings.cancel()
         await brain.close()
         log_event("stop")
 

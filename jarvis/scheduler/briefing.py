@@ -1,6 +1,6 @@
 """簡易早安簡報（決定紀錄 012）：主程式自己組內容，不經過 Claude。
 
-目前內容：日期、星期、預設縣市的天氣（決定紀錄 009）、今天還沒到的提醒。
+目前內容：日期、星期、預設縣市的天氣（決定紀錄 009）、今天的行程（決定紀錄 024）、今天還沒到的提醒。
 """
 
 from collections.abc import Callable, Sequence
@@ -9,6 +9,7 @@ from typing import Any
 
 from jarvis.log import log_event
 from jarvis.scheduler.reminders import Reminder
+from jarvis.tools.gcal import FETCH_ERRORS, AgendaItem
 from jarvis.tools.weather import WeatherError, fetch_forecast, match_county, parse_forecast
 
 JOB_NAME = "morning_briefing"
@@ -51,10 +52,35 @@ def briefing_weather(
     return describe_weather(county, periods, now)
 
 
-def compose_briefing(now: datetime, reminders: Sequence[Reminder], weather: str) -> str:
+def describe_agenda(items: Sequence[AgendaItem]) -> str:
+    """把今天的行程組成幾行：全天的在前，其餘依開始時間。"""
+    if not items:
+        return "今天沒有行程。"
+    lines = [f"今天有 {len(items)} 個行程："]
+    for item in sorted(items, key=lambda i: (not i.all_day, i.start)):
+        when = "全天" if item.all_day else f"{item.start:%H:%M}"
+        where = f"（{item.location}）" if item.location else ""
+        lines.append(f"{when} {item.title}{where}")
+    return "\n".join(lines)
+
+
+def briefing_agenda(fetch: Callable[[], list[AgendaItem]]) -> str:
+    """查今天的行程；查不到（還沒登入、連不上）時回傳原因，簡報照樣送出。"""
+    try:
+        items = fetch()
+    except FETCH_ERRORS as err:
+        log_event("briefing_agenda_failed", error=str(err))
+        return f"行程：暫時查不到（{err}）。"
+    return describe_agenda(items)
+
+
+def compose_briefing(
+    now: datetime, reminders: Sequence[Reminder], weather: str, agenda: str
+) -> str:
     """組出簡報文字；reminders 傳所有待送的提醒，這裡只挑今天、還沒到的。"""
     lines = [f"早安。今天是 {now.month} 月 {now.day} 日，星期{_WEEKDAY_NAMES[now.weekday()]}。"]
     lines.append(weather)
+    lines.append(agenda)
     today = [r for r in reminders if r.due >= now.timestamp() and r.due_local.date() == now.date()]
     if today:
         lines.append(f"今天有 {len(today)} 個提醒：")

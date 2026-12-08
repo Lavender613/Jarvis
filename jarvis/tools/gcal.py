@@ -9,8 +9,10 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
+from google.auth.exceptions import TransportError
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
+from httplib2 import HttpLib2Error
 
 from jarvis.tools.google_auth import LOGIN_COMMAND, GoogleError, load_credentials
 
@@ -25,6 +27,10 @@ DESCRIPTION_CHARS = 200
 
 class CalendarError(GoogleError):
     """找不到日曆，或 Google 日曆回應錯誤。"""
+
+
+# 主程式背景查行程時要接住的錯誤：登入或 API 錯誤、連不上網路（httplib2、換 token 時的連線錯誤）
+FETCH_ERRORS = (GoogleError, OSError, HttpLib2Error, TransportError)
 
 
 def calendar_service(data_dir: Path) -> Any:
@@ -143,4 +149,46 @@ def list_events(service: Any, calendar_id: str, span: TimeRange) -> dict[str, An
     }
     if len(items) > MAX_EVENTS:
         result["truncated"] = f"超過 {MAX_EVENTS} 筆，只列出前 {MAX_EVENTS} 筆，請縮小範圍"
+    return result
+
+
+@dataclass(frozen=True)
+class AgendaItem:
+    """主程式（早安簡報、會議提醒）用的行程；start 是本機時間，全天行程是當天 0 點。"""
+
+    id: str
+    title: str
+    all_day: bool
+    start: datetime
+    location: str | None = None
+
+
+def _declined(raw: dict[str, Any]) -> bool:
+    # 別人邀請、自己已經拒絕的行程
+    return any(
+        a.get("self") and a.get("responseStatus") == "declined" for a in raw.get("attendees", [])
+    )
+
+
+def agenda(service: Any, calendar_id: str, span: TimeRange) -> list[AgendaItem]:
+    """查範圍內的行程給主程式用，略過自己已拒絕的，最多 MAX_EVENTS 筆。"""
+    result: list[AgendaItem] = []
+    for raw in fetch_events(service, calendar_id, span)[:MAX_EVENTS]:
+        if _declined(raw):
+            continue
+        point = raw["start"]
+        if "dateTime" in point:
+            start, all_day = datetime.fromisoformat(point["dateTime"]).astimezone(), False
+        else:
+            start = datetime.combine(date.fromisoformat(point["date"]), time()).astimezone()
+            all_day = True
+        result.append(
+            AgendaItem(
+                id=raw["id"],
+                title=raw.get("summary", "（沒有標題）"),
+                all_day=all_day,
+                start=start,
+                location=raw.get("location") or None,
+            )
+        )
     return result

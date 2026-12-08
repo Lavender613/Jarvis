@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     home_location: str = Field(default="臺北市", validation_alias="JARVIS_HOME_LOCATION")
     # 要讀的 Google 日曆（決定紀錄 022）；primary 是登入帳號的主要日曆
     google_calendar_id: str = Field(default="primary", validation_alias="JARVIS_GOOGLE_CALENDAR_ID")
+    # 行程開始前幾分鐘提醒（決定紀錄 024）
+    meeting_remind_minutes: float = Field(
+        default=10, gt=0, validation_alias="JARVIS_MEETING_REMIND_MINUTES"
+    )
 
 
 class _RepoSettings(Settings):

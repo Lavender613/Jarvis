@@ -95,15 +95,16 @@ def test_compose_briefing_lists_only_upcoming_today() -> None:
         _reminder(3, "喝水", _at(MONDAY, 15)),
         _reminder(4, "明天的", _at(MONDAY + timedelta(days=1), 9)),
     ]
-    assert compose_briefing(now, reminders, "天氣：晴。") == (
-        "早安。今天是 12 月 7 日，星期一。\n天氣：晴。\n今天有 2 個提醒：\n09:30 開會\n15:00 喝水"
+    assert compose_briefing(now, reminders, "天氣：晴。", "今天沒有行程。") == (
+        "早安。今天是 12 月 7 日，星期一。\n天氣：晴。\n今天沒有行程。\n"
+        "今天有 2 個提醒：\n09:30 開會\n15:00 喝水"
     )
 
 
 def test_compose_briefing_without_reminders() -> None:
     now = _at(MONDAY + timedelta(days=6), 8).astimezone()
-    assert compose_briefing(now, [], "天氣：晴。") == (
-        "早安。今天是 12 月 13 日，星期日。\n天氣：晴。\n今天沒有提醒。"
+    assert compose_briefing(now, [], "天氣：晴。", "今天沒有行程。") == (
+        "早安。今天是 12 月 13 日，星期日。\n天氣：晴。\n今天沒有行程。\n今天沒有提醒。"
     )
 
 
@@ -117,8 +118,22 @@ def test_notify_briefing_marks_late_and_survives_toast_failure(
         titles.append(title)
         raise RuntimeError("通知失敗")
 
-    notify_briefing(_at(MONDAY, 8), 0.0, store, failing_toast, lambda now: "天氣：晴。")
-    notify_briefing(_at(MONDAY, 8), 90 * 60.0, store, failing_toast, lambda now: "天氣：晴。")
+    notify_briefing(
+        _at(MONDAY, 8),
+        0.0,
+        store,
+        failing_toast,
+        lambda now: "天氣：晴。",
+        lambda now: "今天沒有行程。",
+    )
+    notify_briefing(
+        _at(MONDAY, 8),
+        90 * 60.0,
+        store,
+        failing_toast,
+        lambda now: "天氣：晴。",
+        lambda now: "今天沒有行程。",
+    )
     assert titles == ["JARVIS 早安簡報", "JARVIS 早安簡報（原定 08:00，晚了 90 分鐘）"]
     out = capsys.readouterr().out
     assert "早安。今天是" in out
