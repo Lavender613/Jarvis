@@ -27,6 +27,7 @@ from jarvis.brain.claude_code import (
     mcp_config,
     parse_event,
 )
+from jarvis.config import get_settings
 from jarvis.memory.context import EMPTY_NOTE, UPDATED_NOTE, store_context
 from jarvis.memory.store import MemoryStore
 
@@ -180,6 +181,28 @@ def test_default_command_isolates_synced_components(monkeypatch: pytest.MonkeyPa
     assert command[i + 1 : i + 3] == ["Skill", "Agent"]
     # 權限模式接在後面，不會被 --disallowedTools 當成要停用的工具
     assert command[command.index("--permission-mode") + 1] == "auto"
+
+
+def test_default_command_limits_builtin_tools(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    command = default_command("auto")
+    tools = command[command.index("--tools") + 1].split(",")
+    assert "Bash" in tools
+    assert "AskUserQuestion" in tools
+    assert "CronCreate" not in tools
+    # --tools 可接多個值，後面要緊接其他參數
+    assert command[command.index("--tools") + 2].startswith("--")
+
+
+def test_default_command_tools_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("jarvis.brain.claude_code.shutil.which", lambda _name: "claude")
+    monkeypatch.setenv("JARVIS_CLAUDE_TOOLS", "default")
+    get_settings.cache_clear()
+    try:
+        command = default_command("auto")
+    finally:
+        get_settings.cache_clear()
+    assert command[command.index("--tools") + 1] == "default"
 
 
 def test_default_command_loads_only_jarvis_mcp(monkeypatch: pytest.MonkeyPatch) -> None:

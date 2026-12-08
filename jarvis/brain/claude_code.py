@@ -140,7 +140,9 @@ def default_command(permission_mode: str | None = None) -> list[str]:
         raise BrainError(f"找不到人設檔：{PERSONA_FILE}")
     # 接在 Claude Code 預設 system prompt 後面，保留它的工具使用說明（決定紀錄 008）
     persona = ["--append-system-prompt-file", str(PERSONA_FILE)]
-    return [exe, *STREAM_ARGS, *settings, *persona, *mcp, *mode]
+    # 內建工具白名單：用不到的工具每輪都會送出完整說明（決定紀錄 028）
+    tools = ["--tools", get_settings().claude_tools]
+    return [exe, *STREAM_ARGS, *settings, *persona, *tools, *mcp, *mode]
 
 
 def parse_event(event: dict[str, Any]) -> list[BrainEvent]:

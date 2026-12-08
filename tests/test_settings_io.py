@@ -109,6 +109,7 @@ def test_normalize_accepts(key: str, raw: str, expected: str | None) -> None:
     [
         ("JARVIS_CLAUDE_PERMISSION_MODE", "bypassPermissions", "不能從這裡修改"),
         ("JARVIS_DATA_DIR", "D:\\", "不能從這裡修改"),
+        ("JARVIS_CLAUDE_TOOLS", "default", "不能從這裡修改"),
         ("JARVIS_BRIEFING_TIME", "九點", "HH:MM"),
         ("JARVIS_BRIEFING_TIME", "25:00", "HH:MM"),
         ("JARVIS_MEETING_REMIND_MINUTES", "0", "大於 0"),

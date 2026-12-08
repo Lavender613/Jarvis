@@ -48,6 +48,14 @@ class Settings(BaseSettings):
     claude_permission_mode: str | None = Field(
         default=None, validation_alias="JARVIS_CLAUDE_PERMISSION_MODE"
     )
+    # 常駐 Claude Code 可用的內建工具（傳給 --tools，逗號分隔；default 為全部），
+    # JARVIS 的 MCP 工具不受影響（決定紀錄 028）。不開放給設定頁與 update_setting 修改，
+    # 避免模型替自己開權限；改了要重啟 JARVIS 才生效
+    claude_tools: str = Field(
+        default="AskUserQuestion,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch",
+        min_length=1,
+        validation_alias="JARVIS_CLAUDE_TOOLS",
+    )
     # 中央氣象署開放資料的授權碼（決定紀錄 009）
     cwa_api_key: SecretStr | None = Field(default=None, validation_alias="JARVIS_CWA_API_KEY")
     # 查天氣沒指定地點時用的縣市
