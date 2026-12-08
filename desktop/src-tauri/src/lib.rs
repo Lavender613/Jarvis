@@ -23,8 +23,17 @@ const HISTORY_LIMIT: usize = 50;
 /// 送出 quit 後等 Python 自己結束的時間，超過就強制結束；
 /// 要比 Python 等 Claude Code 結束的 10 秒長，否則 Python 來不及收尾
 const QUIT_TIMEOUT: Duration = Duration::from_secs(15);
-/// 對話過程的事件只轉給視窗、不存進歷史，避免逐字串流把通知擠掉
-const CHAT_EVENTS: [&str; 5] = ["text", "tool", "turn_done", "permission_request", "reset"];
+/// 對話過程與設定頁的事件只轉給視窗、不存進歷史，避免逐字串流把通知擠掉
+const TRANSIENT_EVENTS: [&str; 8] = [
+    "text",
+    "tool",
+    "turn_done",
+    "permission_request",
+    "reset",
+    "settings",
+    "settings_saved",
+    "settings_error",
+];
 /// 開機自啟時帶的參數：只放系統列、不開視窗
 const HIDDEN_ARG: &str = "--hidden";
 
@@ -38,6 +47,9 @@ struct Backend {
 }
 
 type BackendState = Mutex<Backend>;
+
+/// 系統列的「開機自動啟動」勾選，設定頁改了要跟著更新
+struct AutostartItem(CheckMenuItem<tauri::Wry>);
 
 /// jarvis repo 的位置：預設是編譯時這個專案的上兩層，可用 JARVIS_REPO_DIR 覆寫
 fn repo_dir() -> PathBuf {
@@ -59,7 +71,7 @@ fn now() -> u64 {
 
 fn record(app: &AppHandle, event: Value) {
     let kind = event.get("type").and_then(Value::as_str).unwrap_or("");
-    if !CHAT_EVENTS.contains(&kind) {
+    if !TRANSIENT_EVENTS.contains(&kind) {
         let state = app.state::<BackendState>();
         let mut backend = state.lock().unwrap();
         backend.history.push_back(event.clone());
@@ -235,6 +247,35 @@ fn restart_backend(app: AppHandle) {
     start_backend(&app);
 }
 
+/// 開或關開機自啟，回傳實際狀態；系統列勾選與設定頁都以實際狀態為準，失敗時不會跟著變
+fn apply_autostart(app: &AppHandle, want: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    let result = if want {
+        manager.enable()
+    } else {
+        manager.disable()
+    };
+    let actual = manager.is_enabled().unwrap_or(false);
+    if let Some(item) = app.try_state::<AutostartItem>() {
+        let _ = item.0.set_checked(actual);
+    }
+    let _ = app.emit("jarvis-autostart", actual);
+    result.map_err(|err| format!("無法變更開機自動啟動：{err}"))?;
+    Ok(actual)
+}
+
+#[tauri::command]
+fn autostart_enabled(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch()
+        .is_enabled()
+        .map_err(|err| format!("讀不到開機自動啟動的狀態：{err}"))
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    apply_autostart(&app, enabled)
+}
+
 fn show_main_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -262,7 +303,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .default_window_icon()
         .cloned()
         .expect("tauri.conf.json 要設定圖示");
-    let autostart_item = autostart.clone();
+    app.manage(AutostartItem(autostart.clone()));
     TrayIconBuilder::with_id("main")
         .icon(icon)
         .tooltip("J.A.R.V.I.S.")
@@ -271,22 +312,10 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "show" => show_main_window(app),
             "autostart" => {
-                let manager = app.autolaunch();
-                let want = !manager.is_enabled().unwrap_or(false);
-                let result = if want {
-                    manager.enable()
-                } else {
-                    manager.disable()
-                };
-                if let Err(err) = result {
-                    record(
-                        app,
-                        shell_event("error", format!("無法變更開機自動啟動：{err}")),
-                    );
+                let want = !app.autolaunch().is_enabled().unwrap_or(false);
+                if let Err(err) = apply_autostart(app, want) {
+                    record(app, shell_event("error", err));
                 }
-                // 以實際狀態為準，失敗時勾選不會跟著變
-                let actual = manager.is_enabled().unwrap_or(false);
-                let _ = autostart_item.set_checked(actual);
             }
             "quit" => {
                 stop_backend(app);
@@ -338,7 +367,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             recent_events,
             send_to_backend,
-            restart_backend
+            restart_backend,
+            autostart_enabled,
+            set_autostart
         ])
         .setup(|app| {
             build_tray(app.handle())?;

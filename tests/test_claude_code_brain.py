@@ -269,9 +269,9 @@ def test_settings_register_delete_guard_hook(tmp_path: Path) -> None:
 
 
 def test_settings_register_secret_guard_hook(tmp_path: Path) -> None:
-    """hook 指令要能在別的資料夾執行，讀 .env 就回 deny（決定紀錄 016）。"""
+    """hook 指令要能在別的資料夾執行，讀寫 .env 就回 deny（決定紀錄 016、027）。"""
     [_, entry, _] = claude_settings()["hooks"]["PreToolUse"]
-    assert entry["matcher"] == "Read|Grep|Bash|PowerShell"
+    assert entry["matcher"] == "Read|Grep|Bash|PowerShell|Write|Edit"
     [hook] = entry["hooks"]
     payload = {"tool_name": "Read", "tool_input": {"file_path": "C:\\jarvis\\.env"}}
     out = subprocess.run(

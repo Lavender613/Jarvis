@@ -27,6 +27,7 @@ from jarvis.scheduler.watches import (
     check_url,
     fetch_text,
 )
+from jarvis.settings_io import BY_KEY, update
 from jarvis.tools import gcal, gmail
 from jarvis.tools.weather import SOURCE, fetch_forecast, match_county, parse_forecast
 
@@ -416,6 +417,40 @@ def forget(memory_ids: list[int]) -> dict[str, Any]:
     deleted = _memory_store().delete(memory_ids)
     missing = sorted(set(memory_ids) - {m.id for m in deleted})
     return {"forgotten": [_memory_info(m) for m in deleted], "not_found": missing}
+
+
+# 對話中能改的設定（決定紀錄 027）；金鑰不開放，模型不該經手
+SETTING_KEYS = {
+    "briefing_time": "JARVIS_BRIEFING_TIME",
+    "home_location": "JARVIS_HOME_LOCATION",
+    "meeting_remind_minutes": "JARVIS_MEETING_REMIND_MINUTES",
+    "idle_reset_minutes": "JARVIS_IDLE_RESET_MINUTES",
+}
+assert all(not BY_KEY[key].secret for key in SETTING_KEYS.values())
+
+
+@jarvis_tool("reversible")
+def update_setting(
+    name: Literal["briefing_time", "home_location", "meeting_remind_minutes", "idle_reset_minutes"],
+    value: str,
+) -> dict[str, Any]:
+    """修改 JARVIS 自己的設定，存檔後立刻生效、不用重啟。使用者說「之後簡報改成 9 點」
+    「預設縣市改台中」「行程前 15 分鐘提醒我」這類話時使用。
+
+    name：briefing_time 早安簡報時間（週一到週五，value 用 HH:MM，例如 "09:00"）；
+    home_location 查天氣與簡報的預設縣市（例如「臺中市」）；
+    meeting_remind_minutes 行程開始前幾分鐘提醒；idle_reset_minutes 閒置幾分鐘後清空對話。
+    value 給空字串代表改回預設值。回傳修改前後的值，使用者要「改回來」時用 old 再改一次。
+    當天的簡報已經送過時，改時間要到下一個工作日才生效，要告訴使用者。
+    """
+    key = SETTING_KEYS[name]
+    [changed] = update({key: value})["changed"]
+    return {
+        "setting": name,
+        "label": changed["label"],
+        "old": changed["old"],
+        "new": changed["new"],
+    }
 
 
 if __name__ == "__main__":

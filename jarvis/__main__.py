@@ -32,6 +32,7 @@ from jarvis.scheduler.meetings import MeetingAlertStore, watch_meetings
 from jarvis.scheduler.notify import show_toast
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, watch_reminders
 from jarvis.scheduler.watches import Watch, WatchStore, watch_pages
+from jarvis.settings_io import LiveSettings, SettingError, describe, update
 from jarvis.tools import gcal
 from jarvis.tools.gcal import AgendaItem, TimeRange
 from jarvis.ui.display import TERMINAL, Display, JsonDisplay
@@ -128,7 +129,7 @@ async def _reset(brain: Brain, reason: str) -> None:
     log_event("reset", reason=reason, duration_s=round(time.perf_counter() - start, 3))
 
 
-async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) -> None:
+async def chat(brain: Brain, conversation: Conversation, idle_limit_s: Callable[[], float]) -> None:
     # 上一輪結束的時間；開口時才檢查閒置，不另外跑計時器
     last_turn_end: float | None = None
     while True:
@@ -142,7 +143,7 @@ async def chat(brain: Brain, conversation: Conversation, idle_limit_s: float) ->
             return
 
         idle_s = None if last_turn_end is None else time.monotonic() - last_turn_end
-        reason = reset_reason(text, idle_s, idle_limit_s)
+        reason = reset_reason(text, idle_s, idle_limit_s())
         if reason is not None:
             await _reset(brain, reason)
         if reason == "user":
@@ -272,17 +273,22 @@ def _watcher_stopped(
     return on_done
 
 
-def start_schedulers(settings: Settings, display: Display) -> list[asyncio.Task[None]]:
-    """啟動提醒、早安簡報、盯網頁、行程提醒；回傳的 task 在結束時要 cancel。"""
+def start_schedulers(live: LiveSettings, display: Display) -> list[asyncio.Task[None]]:
+    """啟動提醒、早安簡報、盯網頁、行程提醒；回傳的 task 在結束時要 cancel。
+
+    簡報時間、預設縣市、授權碼、提醒分鐘數每次用到時從 live 讀，改了 .env 不用重啟（決定紀錄 027）。
+    """
+    settings = live.current()
     store = ReminderStore(settings.data_dir / DB_FILE)
-    api_key = settings.cwa_api_key.get_secret_value() if settings.cwa_api_key else None
 
     def briefing_weather_now(now: datetime) -> str:
-        return briefing_weather(settings.home_location, api_key, now)
+        current = live.current()
+        key = current.cwa_api_key.get_secret_value() if current.cwa_api_key else None
+        return briefing_weather(current.home_location, key, now)
 
     def fetch_agenda(start: datetime, end: datetime) -> list[AgendaItem]:
         service = gcal.calendar_service(settings.data_dir)
-        return gcal.agenda(service, settings.google_calendar_id, TimeRange(start, end))
+        return gcal.agenda(service, live.current().google_calendar_id, TimeRange(start, end))
 
     def briefing_agenda_now(now: datetime) -> str:
         midnight = datetime.combine(now.date(), clock_time(), tzinfo=now.tzinfo)
@@ -301,7 +307,7 @@ def start_schedulers(settings: Settings, display: Display) -> list[asyncio.Task[
             "早安簡報",
             watch_daily(
                 BRIEFING_JOB,
-                settings.briefing_time,
+                lambda: live.current().briefing_time,
                 DailyRunStore(settings.data_dir / DB_FILE),
                 lambda scheduled, late_s: notify_briefing(
                     scheduled,
@@ -330,7 +336,7 @@ def start_schedulers(settings: Settings, display: Display) -> list[asyncio.Task[
                 MeetingAlertStore(settings.data_dir / DB_FILE),
                 lambda item, minutes_left: notify_meeting(item, minutes_left, show_toast, display),
                 lambda error: display.warn(f"行程提醒暫時查不到行程：{error}"),
-                settings.meeting_remind_minutes,
+                lambda: live.current().meeting_remind_minutes,
             ),
         ),
     ]
@@ -354,6 +360,7 @@ def make_brain(settings: Settings, ask_permission: AskPermission) -> Brain:
 
 async def run() -> None:
     settings = get_settings()
+    live = LiveSettings(settings)
     log_path = setup_logging(settings.log_dir)
     conversation = Conversation()
     brain = make_brain(settings, conversation.ask_permission)
@@ -375,13 +382,13 @@ async def run() -> None:
     lock = SchedulerLock(settings.data_dir)
     tasks: list[asyncio.Task[None]] = []
     if lock.acquire():
-        tasks = start_schedulers(settings, TERMINAL)
+        tasks = start_schedulers(live, TERMINAL)
     else:
         # 桌面外殼已在背景跑排程，這裡只對話，避免同一個提醒送兩次
         log_event("schedulers_skipped", reason="locked")
         print("  [提醒、簡報等排程由背景的 JARVIS 負責，這個視窗只對話]")
     try:
-        await chat(brain, conversation, settings.idle_reset_minutes * 60)
+        await chat(brain, conversation, lambda: live.current().idle_reset_minutes * 60)
     finally:
         for task in tasks:
             task.cancel()
@@ -419,11 +426,18 @@ class DesktopChat:
 
     外殼從標準輸入送來 say／permission，回答與權限詢問以 JSON 事件輸出；
     Claude Code 啟動失敗或中途失效時只回報，下一句再重新啟動，不影響排程。
+    設定頁的 settings_get／settings_set 由這裡直接讀寫 .env，不經過 Claude Code（決定紀錄 027）。
     """
 
-    def __init__(self, display: JsonDisplay, idle_limit_s: float) -> None:
+    def __init__(
+        self,
+        display: JsonDisplay,
+        idle_limit_s: float | Callable[[], float],
+        live: LiveSettings | None = None,
+    ) -> None:
         self.display = display
         self.idle_limit_s = idle_limit_s
+        self.live = live
         self.brain: Brain | None = None
         self.turn: TurnRecord | None = None
         self._inbox: asyncio.Queue[str] = asyncio.Queue()
@@ -473,10 +487,39 @@ class DesktopChat:
                 self._inbox.put_nowait(text)
         elif kind == "permission":
             self._resolve(data)
+        elif kind == "settings_get":
+            self._send_settings()
+        elif kind == "settings_set":
+            self._save_settings(data.get("values"))
         else:
             log_event("desktop_bad_command", line=stripped[:200])
             self.display.warn(f"不認得的指令類型：{kind}")
         return True
+
+    def _send_settings(self) -> None:
+        if self.live is None:
+            self.display.emit("settings_error", text="這個模式不能修改設定")
+            return
+        self.display.emit("settings", items=describe(self.live.current()))
+
+    def _save_settings(self, values: object) -> None:
+        if self.live is None:
+            self.display.emit("settings_error", text="這個模式不能修改設定")
+            return
+        if not isinstance(values, dict):
+            self.display.emit("settings_error", text="沒有收到要修改的設定")
+            return
+        changes = {str(k): str(v) for k, v in values.items()}
+        try:
+            result = update(changes, self.live.path)
+        except (SettingError, OSError) as err:
+            log_event("settings_update_failed", source="desktop", error=str(err))
+            self.display.emit("settings_error", text=str(err))
+            return
+        self.display.emit(
+            "settings_saved", changed=result["changed"], warning=result.get("warning")
+        )
+        self.display.emit("settings", items=describe(self.live.current()))
 
     def _resolve(self, data: dict[str, Any]) -> None:
         entry = self._pending.get(str(data.get("id")))
@@ -536,7 +579,8 @@ class DesktopChat:
 
     async def _say(self, brain: Brain, text: str) -> None:
         idle_s = None if self._last_turn_end is None else time.monotonic() - self._last_turn_end
-        reason = reset_reason(text, idle_s, self.idle_limit_s)
+        limit = self.idle_limit_s() if callable(self.idle_limit_s) else self.idle_limit_s
+        reason = reset_reason(text, idle_s, limit)
         turn: TurnRecord | None = None
         try:
             if reason is not None:
@@ -588,9 +632,10 @@ async def run_background() -> int:
         display.emit("error", text="已經有另一個 JARVIS 在跑提醒與排程，背景模式不啟動")
         return 1
     log_event("start", mode="background")
-    tasks = start_schedulers(settings, display)
+    live = LiveSettings(settings)
+    tasks = start_schedulers(live, display)
     display.emit("ready", pid=os.getpid())
-    chat = DesktopChat(display, settings.idle_reset_minutes * 60)
+    chat = DesktopChat(display, lambda: live.current().idle_reset_minutes * 60, live)
     chat_task = asyncio.create_task(chat.run(lambda ask: make_brain(settings, ask)))
     chat_task.add_done_callback(_watcher_stopped("chat", "對話功能", display))
     try:

@@ -64,7 +64,7 @@ async def watch_meetings(
     store: MeetingAlertStore,
     notify: Callable[[AgendaItem, float], None],
     report_error: Callable[[str], None],
-    lead_minutes: float,
+    lead_minutes: float | Callable[[], float],
     fetch_interval_s: float = FETCH_INTERVAL_S,
     check_interval_s: float = CHECK_INTERVAL_S,
     clock: Callable[[], datetime] = lambda: datetime.now().astimezone(),
@@ -72,13 +72,14 @@ async def watch_meetings(
     """定時查行程，進入提醒時間就呼叫 notify(行程, 還剩幾分鐘)，每個行程只提醒一次。
 
     查不到時保留上一次的清單、下一輪再試；同樣的錯誤只回報一次（report_error），避免洗畫面。
+    lead_minutes 可以是函式，每次檢查時重新取得，改了設定不用重啟（決定紀錄 027）。
     """
-    lead = timedelta(minutes=lead_minutes)
     items: list[AgendaItem] = []
     last_fetch: datetime | None = None
     last_error: str | None = None
     while True:
         now = clock()
+        lead = timedelta(minutes=lead_minutes() if callable(lead_minutes) else lead_minutes)
         if last_fetch is None or (now - last_fetch).total_seconds() >= fetch_interval_s:
             last_fetch = now
             # 多查一個查詢間隔，下次查詢前開始提醒的行程都在清單裡

@@ -18,6 +18,7 @@
       <nav class="tabs">
         <button type="button" data-tab="chat" class="active">對話</button>
         <button type="button" data-tab="notices">通知 <span id="unread" class="badge" hidden></span></button>
+        <button type="button" data-tab="settings">設定</button>
       </nav>
     </header>
     <section id="tab-chat" class="tab">
@@ -30,6 +31,20 @@
     <section id="tab-notices" class="tab" hidden>
       <p id="empty" class="muted">還沒有通知。關掉視窗後 JARVIS 會留在系統列繼續提醒。</p>
       <ol id="events"></ol>
+    </section>
+    <section id="tab-settings" class="tab" hidden>
+      <form id="settings-form">
+        <div id="settings-fields"><p class="muted">讀取中…</p></div>
+        <div class="actions">
+          <button id="settings-save" type="submit" class="primary" disabled>儲存</button>
+          <span id="settings-result" class="muted"></span>
+        </div>
+        <p class="muted">存檔後立刻生效，不用重新啟動。也可以直接跟 JARVIS 說，例如「之後簡報改成 9 點」。</p>
+      </form>
+      <label class="field toggle">
+        <input id="autostart" type="checkbox" />
+        <span>開機自動啟動（和系統列的勾選相同）</span>
+      </label>
     </section>
   </body>
 </html>

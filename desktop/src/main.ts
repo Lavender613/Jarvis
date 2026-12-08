@@ -15,6 +15,22 @@ interface Question {
   options: QuestionOption[];
 }
 
+// 設定頁的一個項目，格式見 jarvis/settings_io.py 的 describe()
+interface SettingItem {
+  key: string;
+  label: string;
+  secret: boolean;
+  value?: string;
+  is_set?: boolean;
+}
+
+interface SettingChange {
+  key: string;
+  label: string;
+  old: string;
+  new: string;
+}
+
 interface JarvisEvent {
   type: string;
   ts?: string;
@@ -34,6 +50,10 @@ interface JarvisEvent {
   form?: "permission" | "question";
   description?: string;
   questions?: Question[];
+  // 設定頁
+  items?: SettingItem[];
+  changed?: SettingChange[];
+  warning?: string | null;
 }
 
 type Status = "starting" | "running" | "stopped" | "error";
@@ -65,6 +85,14 @@ const CHAT_EVENTS = new Set([
   "reset",
   "permission_request",
 ]);
+// 這些事件屬於設定分頁
+const SETTINGS_EVENTS = new Set(["settings", "settings_saved", "settings_error"]);
+// 輸入框的種類，沒列到的用一般文字框
+const INPUT_TYPE: Record<string, { type: string; min?: string; step?: string }> = {
+  JARVIS_BRIEFING_TIME: { type: "time" },
+  JARVIS_MEETING_REMIND_MINUTES: { type: "number", min: "1", step: "1" },
+  JARVIS_IDLE_RESET_MINUTES: { type: "number", min: "1", step: "1" },
+};
 const SHOWN_LIMIT = 30;
 
 function statusAfter(event: JarvisEvent, current: Status): Status {
@@ -138,6 +166,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   const input = $<HTMLTextAreaElement>("#input");
   const sendButton = $<HTMLButtonElement>("#send");
   const tabs = document.querySelectorAll<HTMLButtonElement>(".tabs button");
+  const settingsForm = $<HTMLFormElement>("#settings-form");
+  const settingsFields = $("#settings-fields");
+  const settingsSave = $<HTMLButtonElement>("#settings-save");
+  const settingsResult = $("#settings-result");
+  const autostart = $<HTMLInputElement>("#autostart");
 
   let status: Status = "starting";
   let chat: ChatState = "starting";
@@ -145,14 +178,41 @@ window.addEventListener("DOMContentLoaded", async () => {
   // 目前這輪回答的文字框，收到第一段文字時才建立
   let answer: HTMLElement | null = null;
 
+  // 目前顯示的設定值，儲存時只送有改的欄位
+  let shownSettings: SettingItem[] = [];
+
+  const settingsMessage = (text: string, kind = "") => {
+    settingsResult.textContent = text;
+    settingsResult.className = kind || "muted";
+  };
+
+  const loadSettings = async () => {
+    try {
+      autostart.checked = await invoke<boolean>("autostart_enabled");
+    } catch (err) {
+      settingsMessage(String(err), "error");
+    }
+    if (status !== "running") {
+      settingsMessage("背景程式沒有在執行，無法讀取設定", "error");
+      return;
+    }
+    try {
+      await send({ type: "settings_get" });
+    } catch (err) {
+      settingsMessage(`讀取設定失敗：${err}`, "error");
+    }
+  };
+
   const showTab = (name: string) => {
     tabs.forEach((tab) => tab.classList.toggle("active", tab.dataset.tab === name));
-    $("#tab-chat").hidden = name !== "chat";
-    $("#tab-notices").hidden = name !== "notices";
+    document.querySelectorAll<HTMLElement>(".tab").forEach((section) => {
+      section.hidden = section.id !== `tab-${name}`;
+    });
     if (name === "notices") {
       unreadCount = 0;
       unread.hidden = true;
     }
+    if (name === "settings") void loadSettings();
   };
   tabs.forEach((tab) => tab.addEventListener("click", () => showTab(tab.dataset.tab!)));
 
@@ -322,6 +382,85 @@ window.addEventListener("DOMContentLoaded", async () => {
     }
   };
 
+  const renderSettings = (items: SettingItem[]) => {
+    shownSettings = items;
+    settingsFields.replaceChildren();
+    for (const item of items) {
+      const field = el("label", "field");
+      const input = el("input");
+      input.name = item.key;
+      if (item.secret) {
+        // 金鑰不會送到視窗，只能填新值；留空代表不改
+        input.type = "password";
+        input.autocomplete = "off";
+        input.placeholder = item.is_set ? "已設定，要更換才填" : "未設定";
+      } else {
+        const spec = INPUT_TYPE[item.key] ?? { type: "text" };
+        input.type = spec.type;
+        if (spec.min) input.min = spec.min;
+        if (spec.step) input.step = spec.step;
+        input.value = item.value ?? "";
+        input.required = true;
+      }
+      field.append(el("span", "", item.label), input);
+      settingsFields.append(field);
+    }
+    settingsSave.disabled = false;
+  };
+
+  const onSettings = (event: JarvisEvent) => {
+    switch (event.type) {
+      case "settings":
+        renderSettings(event.items ?? []);
+        break;
+      case "settings_saved": {
+        const text = (event.changed ?? [])
+          .map((c) => (c.old === c.new ? `${c.label}：${c.new}` : `${c.label}：${c.old} → ${c.new}`))
+          .join("；");
+        settingsMessage(event.warning ? `已儲存（${text}）。${event.warning}` : `已儲存：${text}`);
+        settingsSave.disabled = false;
+        break;
+      }
+      case "settings_error":
+        settingsMessage(event.text ?? "儲存失敗", "error");
+        settingsSave.disabled = false;
+        break;
+    }
+  };
+
+  settingsForm.addEventListener("submit", async (submit) => {
+    submit.preventDefault();
+    const values: Record<string, string> = {};
+    for (const item of shownSettings) {
+      const input = settingsForm.elements.namedItem(item.key) as HTMLInputElement | null;
+      if (!input) continue;
+      const value = input.value.trim();
+      if (item.secret ? value !== "" : value !== item.value) values[item.key] = value;
+    }
+    if (Object.keys(values).length === 0) {
+      settingsMessage("沒有修改任何設定");
+      return;
+    }
+    settingsSave.disabled = true;
+    settingsMessage("儲存中…");
+    try {
+      await send({ type: "settings_set", values });
+    } catch (err) {
+      settingsMessage(`儲存失敗：${err}`, "error");
+      settingsSave.disabled = false;
+    }
+  });
+
+  autostart.addEventListener("change", async () => {
+    const want = autostart.checked;
+    try {
+      autostart.checked = await invoke<boolean>("set_autostart", { enabled: want });
+    } catch (err) {
+      autostart.checked = !want;
+      settingsMessage(String(err), "error");
+    }
+  });
+
   const add = (event: JarvisEvent) => {
     setStatus(statusAfter(event, status));
     if (event.type === "ready") setChat("starting");
@@ -329,6 +468,10 @@ window.addEventListener("DOMContentLoaded", async () => {
       expireCards();
       answer = null;
       setChat("down");
+    }
+    if (SETTINGS_EVENTS.has(event.type)) {
+      onSettings(event);
+      return;
     }
     if (CHAT_EVENTS.has(event.type)) {
       onChat(event);
@@ -380,6 +523,10 @@ window.addEventListener("DOMContentLoaded", async () => {
 
   // 先訂閱再補歷史，避免兩者之間的事件漏掉；重複的部分只會多顯示一次，不影響狀態
   await listen<JarvisEvent>("jarvis-event", (message) => add(message.payload));
+  // 從系統列切換開機自啟時，設定頁的勾選跟著變
+  await listen<boolean>("jarvis-autostart", (message) => {
+    autostart.checked = message.payload;
+  });
   const history = await invoke<JarvisEvent[]>("recent_events");
   history.forEach(add);
   setStatus(status);

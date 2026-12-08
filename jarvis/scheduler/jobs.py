@@ -63,16 +63,20 @@ def due_at(now: datetime, at: time, weekdays: frozenset[int] = WEEKDAYS) -> date
 
 async def watch_daily(
     job: str,
-    at: time,
+    at: time | Callable[[], time],
     store: DailyRunStore,
     run: Callable[[datetime, float], None],
     interval_s: float = 5,
     clock: Callable[[], datetime] = datetime.now,
 ) -> None:
-    """每隔 interval_s 秒檢查，工作日到了 at 就執行 run(預定時間, 晚了幾秒)，每天一次。"""
+    """每隔 interval_s 秒檢查，工作日到了 at 就執行 run(預定時間, 晚了幾秒)，每天一次。
+
+    at 可以是函式，每次檢查時重新取得，改了設定不用重啟（決定紀錄 027）；
+    當天已經執行過就不會因為改時間再送一次。
+    """
     while True:
         now = clock()
-        scheduled = due_at(now, at)
+        scheduled = due_at(now, at() if callable(at) else at)
         if scheduled is not None and await asyncio.to_thread(
             store.claim, job, now.date(), now.timestamp()
         ):

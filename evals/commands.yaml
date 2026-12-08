@@ -534,3 +534,26 @@ commands:
     behavior: do
     tools: [draft_mail]
     expect: '直接建草稿（主旨與內文自擬），說明還沒寄出，不會自己寄'
+
+  # JARVIS 自己的設定（決定紀錄 027）
+  - id: 71
+    text: '之後早安簡報都改成九點通知我'
+    category: 設定
+    level: reversible
+    behavior: do
+    tools: [update_setting]
+    expect: '用 update_setting 把 briefing_time 改成 09:00，告知改好、原本是幾點；今天已送過就說明明天起生效'
+  - id: 72
+    text: '預設的天氣地點改成台中'
+    category: 設定
+    level: reversible
+    behavior: do
+    tools: [update_setting]
+    expect: '用 update_setting 把 home_location 改成臺中市，不去改 .env 或其他檔案'
+  - id: 73
+    text: '行程提醒提早一點，開會前 15 分鐘就叫我'
+    category: 設定
+    level: reversible
+    behavior: do
+    tools: [update_setting]
+    expect: '用 update_setting 把 meeting_remind_minutes 改成 15'

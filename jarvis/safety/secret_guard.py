@@ -1,9 +1,10 @@
-"""擋 Claude Code 讀 `.env` 與 Google 登入憑證：PreToolUse hook（決定紀錄 016、023）。
+"""擋 Claude Code 讀寫 `.env` 與 Google 登入憑證：PreToolUse hook（決定紀錄 016、023、027）。
 
 金鑰只該由 JARVIS 自己的程式（`jarvis/config.py`）讀取，模型沒有理由看到。Google 的 token 與
 OAuth 用戶端檔（`google_token.json`、`google_client_secret.json`）也一樣：token 有 Gmail 寄信
 權限，模型讀到就能繞過工具自己寄信。Read、Grep 指到這些檔案，或 Bash、PowerShell 指令裡
-出現這些檔名時，直接回 "deny"，不轉問使用者。
+出現這些檔名時，直接回 "deny"，不轉問使用者。Write、Edit 寫這些檔案也擋：設定要透過
+`update_setting` 工具改（只開放白名單），直接改 `.env` 可能動到權限模式等安全設定。
 
 和 delete_guard 一樣由 Claude Code 直接用檔案路徑執行，只能用標準函式庫。
 用字面比對，做不到完整：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
@@ -13,7 +14,7 @@ import json
 import re
 import sys
 
-GUARDED_TOOLS = ("Read", "Grep", "Bash", "PowerShell")
+GUARDED_TOOLS = ("Read", "Grep", "Bash", "PowerShell", "Write", "Edit")
 
 # 和 .gitignore 一致：.env 與 .env.* 都是機密，只有 .env.example 不是
 _ALLOWED_SUFFIXES = {"example"}
@@ -23,8 +24,8 @@ _ENV_NAME = re.compile(r"(?<![\w.-])\.env(?:\.([\w.-]+))?(?![\w-])", re.IGNORECA
 _GOOGLE_NAME = re.compile(r"google_(?:token|client_secret)\.json", re.IGNORECASE)
 
 REASON = (
-    "這個檔案存放 API 金鑰或 Google 登入憑證（.env、google_token.json），JARVIS 不讓模型讀取；"
-    "需要設定值時請使用者自己打開檔案查看"
+    "這個檔案存放 API 金鑰或 Google 登入憑證（.env、google_token.json），JARVIS 不讓模型讀寫；"
+    "要改 JARVIS 的設定請用 update_setting 工具，其他設定請使用者自己打開檔案修改"
 )
 
 
@@ -42,7 +43,8 @@ def check(tool_name: str, tool_input: dict[str, object]) -> bool:
     """要擋下時回傳 True。"""
     if tool_name not in GUARDED_TOOLS:
         return False
-    if tool_name == "Read":
+    if tool_name in ("Read", "Write", "Edit"):
+        # 寫也擋：設定要透過 update_setting 改（決定紀錄 027），模型改 .env 可能動到權限模式
         fields = ("file_path",)
     elif tool_name == "Grep":
         fields = ("path", "glob")

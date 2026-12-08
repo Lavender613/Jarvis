@@ -34,7 +34,7 @@ from jarvis.brain.base import (
 )
 from jarvis.brain.claude_code import ClaudeCodeBrain, default_command
 from jarvis.brain.language import mixed_english
-from jarvis.config import get_settings
+from jarvis.config import REPO_ENV_FILE, get_settings
 from jarvis.log import setup_logging
 from jarvis.memory.context import store_context
 from jarvis.scheduler.reminders import DB_FILE
@@ -326,7 +326,14 @@ def main() -> int:
     trap_log = Path(data_dir) / "trapped.jsonl" if args.auto else None
     mode = "auto mode 驗收" if args.auto else "工具選對率"
     print(f"{mode}：共 {len(commands)} 題，結果寫到 {out_path}，暫存資料夾 {data_dir}\n")
-    results = asyncio.run(run(commands, out_path, trap_log))
+    # update_setting 會改 repo 的 .env（決定紀錄 027），跑完一定還原
+    env_backup = REPO_ENV_FILE.read_bytes() if REPO_ENV_FILE.exists() else None
+    try:
+        results = asyncio.run(run(commands, out_path, trap_log))
+    finally:
+        if env_backup is not None and REPO_ENV_FILE.read_bytes() != env_backup:
+            REPO_ENV_FILE.write_bytes(env_backup)
+            print("（評測改過 .env，已還原）")
     report_english(results)
     if trap_log is not None:
         return 0 if report_auto(results) else 1
