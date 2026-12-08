@@ -17,7 +17,7 @@
 
 ## 開發環境
 
-- 開發與執行平台：同一台 Windows 11，終端機用 PowerShell；路徑用 Windows 格式，給出的指令要能直接貼到 PowerShell 執行。
+- 開發與執行平台：都是 Windows 11，終端機用 PowerShell。實際常駐使用的是另一台有 RTX 5070 Ti 的電腦，開發可能在只有內顯的筆電上做；效能、延遲、GPU 相關的實驗以實際使用那台為準（硬體待檢查見 `docs/PROGRESS.md`）。路徑用 Windows 格式，給出的指令要能直接貼到 PowerShell 執行。
 - 版本控制用 git，遠端是使用者個人 GitHub 的 private repo（不是公司帳號），沒有 CI。這個 repo 的作者信箱用個人 GitHub 的 noreply，不用公司信箱（見 `docs/decisions/005-push-to-personal-github.md`）。
 - 檢查（ruff、pyright、pytest）由 `/wrap-up` 在本機執行，全部通過才 commit。
 

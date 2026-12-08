@@ -99,6 +99,7 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - Claude Code 內建 auto memory 在 JARVIS 裡是開著的（2026-12-07 實測）：說「記住暗號」時它寫進 `~/.claude-jarvis/projects/C--Users-User/memory/`，清空對話後仍會讀回來。和 PLAN「長期記憶放 JARVIS 自己的記憶」可能重疊，Phase 記憶模組時決定要關掉（設定 `autoMemoryEnabled` 之類，未查證）還是沿用。
+- 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：
   - 說：用 Claude Code 產生的「說明」欄位轉成一句中文口語，講清楚後果；細節（例如要刪的檔案清單）放螢幕，語音只講數量與大小。
