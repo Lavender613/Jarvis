@@ -56,6 +56,7 @@ ALLOWED_TOOLS = frozenset(
         f"{JARVIS_PREFIX}get_weather",
         f"{JARVIS_PREFIX}list_reminders",
         f"{JARVIS_PREFIX}list_watches",
+        f"{JARVIS_PREFIX}list_memories",
         "WebSearch",
         "WebFetch",
     }

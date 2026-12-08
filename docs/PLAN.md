@@ -35,7 +35,7 @@
 
 - 聲音處理都在本機，雲端只收到文字。
 - 大腦是常駐的 Claude Code process（stream-json），使用使用者的 Claude 訂閱，包在 `brain/base.py` 介面後面，日後可換成 Claude API。
-- 大腦每輪先檢索長期記憶，再決定是否呼叫工具。
+- 大腦每輪先帶入長期記憶（UserPromptSubmit hook 附上全部記憶，見 021），再決定是否呼叫工具。
 - 權限用 Claude Code 的 auto mode 判斷；需要確認的動作由 JARVIS 轉問使用者。刪除等不可逆動作由 JARVIS 另外把關，一定先確認。
 - 對話閒置一段時間或使用者說「新任務」時送 `/clear` 清空，要長期記住的事放在 JARVIS 自己的記憶。
 - 桌面 UI 只顯示狀態與對話紀錄，不參與決策。
@@ -60,7 +60,7 @@
 | 大腦（見 003） | 常駐 Claude Code（訂閱） | Claude API（Phase 2 評估前台時再決定） |
 | 工具整合（見 003） | Claude Code 內建工具（shell、檔案、網頁）＋ MCP | 自寫 function calling |
 | 文字轉語音 | ElevenLabs | edge-tts |
-| 記憶 | SQLite ＋ sqlite-vec | Chroma |
+| 記憶（見 021） | SQLite（記憶多了再加 sqlite-vec） | Chroma |
 | 桌面 UI | Tauri | Electron |
 
 ## 功能優先順序
@@ -81,7 +81,7 @@
 
 ## 開發階段與驗收標準
 
-主動任務提前到 Phase 1，見 `decisions/004-proactive-tasks-earlier.md`。
+主動任務提前到 Phase 1，見 `decisions/004-proactive-tasks-earlier.md`。Phase 3 先於 Phase 2 進行（完成順序 1 → 3 → 2），見 `decisions/020-phase3-before-phase2.md`。
 
 | Phase | 週數 | 內容 | 驗收標準 |
 | --- | --- | --- | --- |

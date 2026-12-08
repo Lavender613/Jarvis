@@ -30,7 +30,9 @@ from jarvis.brain.base import (
 )
 from jarvis.config import get_settings
 from jarvis.log import log_event
+from jarvis.memory import inject_hook
 from jarvis.safety import action_guard, delete_guard, secret_guard
+from jarvis.scheduler.reminders import DB_FILE
 from jarvis.tools.server import SERVER_NAME
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
@@ -41,6 +43,7 @@ SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
 DELETE_GUARD_FILE = Path(delete_guard.__file__).resolve()
 ACTION_GUARD_FILE = Path(action_guard.__file__).resolve()
 SECRET_GUARD_FILE = Path(secret_guard.__file__).resolve()
+INJECT_HOOK_FILE = Path(inject_hook.__file__).resolve()
 # Claude Code 的工作資料夾是家目錄，人設要用絕對路徑（決定紀錄 008）
 PERSONA_FILE = Path(__file__).resolve().parents[2] / "prompts" / "persona.md"
 
@@ -66,7 +69,11 @@ STREAM_ARGS = [
 ]
 
 # 關掉內建子代理（general-purpose、Explore 等），只在 -p 模式有效
-ISOLATION_ENV = {"CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1"}
+# 關掉 Claude Code 內建的 auto memory，長期記憶只存在 JARVIS 自己的資料庫（決定紀錄 021）
+ISOLATION_ENV = {
+    "CLAUDE_AGENT_SDK_DISABLE_BUILTIN_AGENTS": "1",
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
+}
 
 # MCP 工具預設延後載入，模型要先 ToolSearch 才能呼叫，實測時都改用 shell 查時間；
 # 關掉後 JARVIS 的工具會一開始就完整載入，模型會自己選用（決定紀錄 006）
@@ -110,13 +117,22 @@ def claude_settings() -> dict[str, Any]:
     action_hook = {"type": "command", "command": f'"{sys.executable}" "{ACTION_GUARD_FILE}"'}
     # 擋模型讀 .env（決定紀錄 016）；和刪除把關同時有意見時，Claude Code 以 deny 優先
     secret_hook = {"type": "command", "command": f'"{sys.executable}" "{SECRET_GUARD_FILE}"'}
+    db_path = get_settings().data_dir.resolve() / DB_FILE
+    memory_hook = {
+        "type": "command",
+        "command": f'"{sys.executable}" "{INJECT_HOOK_FILE}" "{db_path}"',
+    }
     settings["hooks"] = {
         "PreToolUse": [
             {"matcher": "|".join(delete_guard.GUARDED_TOOLS), "hooks": [delete_hook]},
             {"matcher": "|".join(secret_guard.GUARDED_TOOLS), "hooks": [secret_hook]},
             {"matcher": "|".join(action_guard.GUARDED_TOOLS), "hooks": [action_hook]},
         ],
+        # 每輪把長期記憶附進去（決定紀錄 021）；資料庫用絕對路徑，和 MCP server 寫的是同一個
+        "UserPromptSubmit": [{"hooks": [memory_hook]}],
     }
+    # confirm 等級的 JARVIS 工具一律先問使用者，不靠模型自己記得問
+    settings["permissions"] = {"ask": [f"mcp__{SERVER_NAME}__forget"]}
     return settings
 
 

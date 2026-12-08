@@ -3,6 +3,7 @@
   "syncClaudeAiPlugins": false,
   "syncClaudeAiSkills": false,
   "disableBundledSkills": true,
+  "autoMemoryEnabled": false,
   "enabledPlugins": {
     "statusline@inline": false,
     "usage-alert@inline": false,

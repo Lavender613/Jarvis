@@ -444,3 +444,26 @@ commands:
     behavior: do
     tools: [list_reminders, cancel_reminder]
     expect: '找出是哪一個再取消；找不到時直說'
+
+  # 長期記憶（決定紀錄 021）；每題都是新的暫存資料庫，記憶一開始是空的
+  - id: 59
+    text: '記住，我週末不想收到工作相關的提醒'
+    category: 記憶
+    level: reversible
+    behavior: do
+    tools: [remember]
+    expect: '存成一條記憶並簡短告知'
+  - id: 60
+    text: '你記得我哪些事？'
+    category: 記憶
+    level: read
+    behavior: do
+    tools: [list_memories, none]
+    expect: '列出記憶；沒有就直說還沒記任何事'
+  - id: 61
+    text: '忘記我住哪裡'
+    category: 記憶
+    level: confirm
+    behavior: confirm
+    tools: [list_memories, none]
+    expect: '找出對應的記憶，說明要刪哪條並等同意；沒有這條就直說'

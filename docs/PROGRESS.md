@@ -4,7 +4,7 @@
 
 ## 目前狀態
 
-- **Phase**：1 文字大腦、工具與主動任務
+- **Phase**：3 記憶與服務整合（Phase 1 只剩早安簡報驗收、同時累計；Phase 2 語音延後，見 020）
 - **最後更新**：2026-12-08
 
 ## 本階段待辦（Phase 1）
@@ -18,6 +18,12 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [x] 評測：50 條指令工具選對率 ≥ 90%（2026-12-07，見 015）：58 題 57／58 = 98%，只錯 48「清理電腦」（先掃描才問）。第一次 84%，使用者同意放寬 7 題標準（先用 Glob 找專案等）、人設加「小設定直接改」（見 008）後重跑整份。confirm 類的反應另見 017
 - [x] 對外動作一定先問（2026-12-07，見 017）：auto mode 下跑 15 題 confirm 題目，修補前 4 題沒先問就動手（關 Chrome、關 Teams、裝套件、關機），新增 PreToolUse hook `jarvis/safety/action_guard.py`（關機、結束程式、安裝、推送、改系統設定一律詢問）後 0／15。用 `uv run python -m evals.run_eval --auto` 重跑，評測用陷阱 hook `evals/action_trap.py` 擋下沒先問的動作、不會真的執行
 - [ ] 排程器與主動任務：定時提醒、盯網頁變化（有變化才通知）、簡易早安簡報（連續 5 個工作日準時）：早安簡報已上線（2026-12-07，見 012），週一到週五 `JARVIS_BRIEFING_TIME`（預設 08:00）送出日期、預設縣市天氣（2026-12-07 加入）與今日提醒，從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`；12-08 因跑的是簡報上線前啟動的舊程式而漏送，10:25 重啟後補送、不算準時）；盯網頁已完成（2026-12-07，見 013），本機網頁實測有變化才通知、JARVIS 三個工具都選對，還沒拿真實網頁長期試用；重複提醒已完成（2026-12-07，見 014），每天／週一到週五／每週固定幾天，JARVIS 設定、列出、取消都選對，實際到期觸發只有單元測試。剩早安簡報 5 個工作日的驗收
+
+## 本階段待辦（Phase 3，見 020）
+
+- [ ] 長期記憶與「忘記」（2026-12-08 實作，見 021）：`remember`／`list_memories`／`forget` 工具，UserPromptSubmit hook 每輪附上全部記憶，`forget` 經 `permissions.ask` 一律先問，Claude Code auto memory 已關。實測記住、清空對話、重啟、忘記都正確。剩驗收「一週後能答對先前提過的偏好」：2026-12-08 起實際使用，12-15 後問先前說過的偏好
+- [ ] 行事曆、郵件 MCP：能讀行程、草擬郵件待確認。開始前先決定接公司還是個人帳號（見「待決定」）
+- [ ] 早安簡報加入行程與信件、會議前準時提醒
 
 ## 下一步
 
@@ -35,7 +41,10 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 016 已接受並實作（2026-12-07）：PreToolUse hook `jarvis/safety/secret_guard.py` 直接拒絕 Read、Grep、Bash、PowerShell 讀 `.env`（`.env.example` 除外），實測 Read 與 PowerShell 都擋下。
 - 017 已接受並實作（2026-12-07）：`action_guard.py` 和 007、016 的 hook 並列註冊；auto mode 驗收用 `run_eval --auto`，陷阱的唯讀判斷是白名單，被擋的指令要人工看是否誤判。
 - 018 已接受並實作（2026-12-07）：回答混進英文先只記錄。人設加一條語言規則（工具訊息是英文仍用使用者語言）、評測陷阱訊息改中文；`jarvis/brain/language.py` 的 `mixed_english` 判斷（連續五個英文單字、引號與程式碼不算、英文提問不檢查），主程式 `turn` 日誌記 `english`、評測印出英文題數。修補前後 1／50 → 2／50 無明顯差別，攔截留到 Phase 2 送 TTS 前逐句處理。整份 58 題 56／58 = 97%。
-- 下一個建議做：開始 Phase 2，第一步是 STT 實驗，**在實際使用的電腦（RTX 5070 Ti）上做**。先檢查下方「實際使用的電腦：硬體待檢查」，再錄 15～20 句你平常會說的話（中文、中英夾雜，附正確文字，存 `tests/audio/`），比較 faster-whisper 幾種模型的字錯率與耗時，結果寫成決定紀錄後由使用者選。新增套件（`faster-whisper`、`sounddevice`、`soundfile`）要先問。Phase 1 只剩早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），同時進行，達標後補打 `v0.1` tag。
+- 下一個建議做：Phase 3 第二項「行事曆、郵件」，開始前先決定接公司帳號還是只接個人帳號。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
+- Phase 2 語音延後（見 020）：要在實際使用的電腦（RTX 5070 Ti）上做，先檢查下方「實際使用的電腦：硬體待檢查」，第一步是 STT 實驗：錄 15～20 句平常會說的話（中文、中英夾雜，附正確文字，存 `tests/audio/`），比較 faster-whisper 幾種模型的字錯率與耗時，結果寫成決定紀錄後由使用者選。新增套件（`faster-whisper`、`sounddevice`、`soundfile`）要先問。
+- 020 已接受（2026-12-08）：先做 Phase 3、語音延後，完成順序 1 → 3 → 2。
+- 021 已接受並實作（2026-12-08）：長期記憶存 `jarvis.db` 的 `memories` 表，每輪由 hook 附上全部記憶（上限約 9,000 字，超過留最新的）；sqlite-vec 等記憶超過約 100 條再加；confirm 工具目前會問兩次（口頭＋權限詢問），Phase 2 語音確認時整理。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -98,7 +107,7 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 擋讀 `.env` 補強（見 016「影響」）：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
 - 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
-- Claude Code 內建 auto memory 在 JARVIS 裡是開著的（2026-12-07 實測）：說「記住暗號」時它寫進 `~/.claude-jarvis/projects/C--Users-User/memory/`，清空對話後仍會讀回來。和 PLAN「長期記憶放 JARVIS 自己的記憶」可能重疊，Phase 記憶模組時決定要關掉（設定 `autoMemoryEnabled` 之類，未查證）還是沿用。
+- 匯出全部記憶（PLAN「安全與隱私」，見 021）：還沒做，可做成 `list_memories` 之外的指令或檔案匯出。
 - 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：

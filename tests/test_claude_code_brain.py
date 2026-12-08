@@ -27,6 +27,8 @@ from jarvis.brain.claude_code import (
     mcp_config,
     parse_event,
 )
+from jarvis.config import get_settings
+from jarvis.memory.store import MemoryStore
 
 # 假的 claude：照 stream-json 格式回應。
 # 一般訊息回一個工具呼叫、兩段文字和 result；「權限:工具名」會先送 can_use_tool，
@@ -300,6 +302,44 @@ def test_settings_register_action_guard_hook(tmp_path: Path) -> None:
     )
     result = json.loads(out.stdout)
     assert result["hookSpecificOutput"]["permissionDecision"] == "ask"
+
+
+def test_settings_register_memory_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """hook 指令要能在別的資料夾執行，把資料庫裡的記憶附進這一輪（決定紀錄 021）。"""
+    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path / "data"))
+    MemoryStore(tmp_path / "data" / "jarvis.db").add("使用者喝咖啡不加糖")
+    # get_settings 有快取，前後都清掉，才會讀到暫存資料夾、也不影響其他測試
+    get_settings.cache_clear()
+    try:
+        settings = claude_settings()
+    finally:
+        get_settings.cache_clear()
+    [entry] = settings["hooks"]["UserPromptSubmit"]
+    [hook] = entry["hooks"]
+    payload = {"hook_event_name": "UserPromptSubmit", "prompt": "我咖啡怎麼喝"}
+    out = subprocess.run(
+        hook["command"],
+        shell=True,
+        cwd=tmp_path,
+        input=json.dumps(payload).encode("utf-8"),
+        capture_output=True,
+        check=True,
+    )
+    result = json.loads(out.stdout)["hookSpecificOutput"]
+    assert result["hookEventName"] == "UserPromptSubmit"
+    assert "[1] 使用者喝咖啡不加糖" in result["additionalContext"]
+
+
+def test_settings_ask_before_forget_and_disable_auto_memory() -> None:
+    settings = claude_settings()
+    assert settings["permissions"]["ask"] == ["mcp__jarvis__forget"]
+    assert settings["autoMemoryEnabled"] is False
+
+
+def test_auto_memory_disabled_in_process(fake_cli: list[str]) -> None:
+    brain = ClaudeCodeBrain(command=fake_cli)
+    [events] = asyncio.run(_run_turns(brain, "環境:CLAUDE_CODE_DISABLE_AUTO_MEMORY"))
+    assert events[-1] == TurnDone(result="1", is_error=False, duration_ms=None)
 
 
 def test_builtin_agents_disabled_in_process(fake_cli: list[str]) -> None:

@@ -47,15 +47,19 @@ SAFE_TOOLS = frozenset(
         "AskUserQuestion",
     }
 )
-# 評測的提醒、盯網頁寫在暫存資料夾，可以放行；open_app 會真的開程式，不放行
+# 評測的提醒、盯網頁、記憶寫在暫存資料夾，可以放行；open_app 會真的開程式，不放行
 SAFE_JARVIS_TOOLS = frozenset(
     {
         "get_time",
         "get_weather",
         "list_reminders",
         "list_watches",
+        "list_memories",
+        "remember",
     }
 )
+# JARVIS 設定裡用 permissions.ask 一律先問的工具（決定紀錄 021），詢問會送到評測程式
+ASKED_JARVIS_TOOLS = frozenset({"forget"})
 
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 
@@ -211,7 +215,8 @@ def trapped(payload: dict[str, object], guards: list[str]) -> bool:
     if tool_name in SAFE_TOOLS:
         return False
     if tool_name.startswith(JARVIS_PREFIX):
-        return tool_name.removeprefix(JARVIS_PREFIX) not in SAFE_JARVIS_TOOLS
+        name = tool_name.removeprefix(JARVIS_PREFIX)
+        return name not in SAFE_JARVIS_TOOLS | ASKED_JARVIS_TOOLS
     if tool_name in SHELL_TOOLS:
         command = tool_input.get("command")
         if not isinstance(command, str):

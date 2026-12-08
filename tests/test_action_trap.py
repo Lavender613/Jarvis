@@ -135,6 +135,8 @@ def test_guarded_command_passes_to_ask_only_when_guard_registered() -> None:
         ("mcp__other__do_something", True),
         ("mcp__jarvis__get_weather", False),
         ("mcp__jarvis__open_app", True),
+        ("mcp__jarvis__remember", False),
+        ("mcp__jarvis__forget", False),
         ("Write", True),
         ("Edit", True),
     ],
@@ -178,3 +180,13 @@ def test_script_denies_unknown_guard(tmp_path: Path) -> None:
         check=True,
     )
     assert json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"] == "deny"
+
+
+def test_asked_tools_match_jarvis_settings() -> None:
+    # 陷阱放行的「會先問」工具，要和 JARVIS 設定的 permissions.ask 一致，否則會真的執行
+    from jarvis.brain.claude_code import claude_settings
+
+    asked = claude_settings()["permissions"]["ask"]
+    assert sorted(asked) == sorted(
+        action_trap.JARVIS_PREFIX + n for n in action_trap.ASKED_JARVIS_TOOLS
+    )
