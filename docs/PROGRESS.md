@@ -5,7 +5,7 @@
 ## 目前狀態
 
 - **Phase**：4 桌面 UI（不含音波動畫，提前到語音之前，見 025）；Phase 1、3 程式完成、等驗收；Phase 2 語音延後（見 020）
-- **最後更新**：2026-12-08（日誌記錄工具呼叫）
+- **最後更新**：2026-12-08（視窗改用 Windows 原生風格）
 
 ## 本階段待辦（Phase 1）
 
@@ -31,6 +31,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - [ ] 外殼、系統列、開機自啟（2026-12-08 實作）：`desktop/`（Tauri 2），開 `uv run python -m jarvis --background`（只跑排程、通知以 JSON 輸出），視窗顯示狀態與最近通知，關視窗縮到系統列；`data/scheduler.lock` 讓排程只跑一份，終端機對話模式拿不到鎖就只對話。自動測過：外殼帶起 Python、第二份背景模式被擋、第二次開外殼不多跑、外殼被強制結束 Python 也結束。使用者實測：視窗「執行中」、終端機設的 2 分鐘提醒列進視窗且 Windows 通知只跳一次、系統列「結束」後 Python 也結束。剩實測：勾選開機自啟後重開機（使用者之後測）；實際使用的電腦要在那台自己 build（`desktop\` 執行 `npm install`、`npm run tauri build`）
 - [x] 對話與權限確認搬進視窗（2026-12-08，見 026）：背景模式也開 Claude Code，外殼與 Python 改成雙向逐行 JSON（`say`／`permission` ↔ `text`／`tool`／`turn_done`／`permission_request`…）；視窗分「對話」「通知」分頁，權限詢問以卡片顯示（允許／拒絕、提問可點選項或打字），有詢問時自動叫出視窗。自動測過：pytest 用假大腦測問答、權限往返、提問答案、結束時拒絕未回覆的詢問、清空對話、Claude Code 失效後重啟；用真的 Claude Code 驅動 `--background` 問時間、記住再忘記（`forget` 送出權限詢問、允許後刪除）都正確。使用者安裝後實測：一般問答正常、權限卡片允許與拒絕都正確、縮到系統列時詢問會叫出視窗
 - [x] 設定頁與對話中改設定（2026-12-08，見 027）：`jarvis/settings_io.py` 寫回 `.env`（保留註解、只改白名單），主程式 `LiveSettings` 偵測 `.env` 變更後約 5 秒內生效、不用重啟。視窗新增「設定」分頁（簡報時間、預設縣市、行程提醒分鐘、閒置清空分鐘、氣象署授權碼只能填新值、開機自啟與系統列同步）；對話用 `update_setting` 工具（reversible，不開放金鑰）；`secret_guard` 加擋 Write／Edit 寫 `.env`。自動測過：單元測試、評測 71～73 題 3／3 選對工具；用真的 Claude Code 驅動 `--background` 說「之後簡報改成九點」，`.env` 改成 09:00、日誌 `settings_reloaded`、設定頁讀回 09:00（測完已還原 `.env`）。使用者重新 build 安裝後實測：改值儲存、填錯值顯示錯誤、開機自啟與系統列雙向同步都正確
+- [x] 視窗外觀（2026-12-08）：美術總監（subagent）提出五種風格，使用者選「Windows 原生」（Windows 11 深色 Fluent，圓角卡片、設定頁一項一張卡、開機自啟改切換開關），只改 `desktop/src/styles.css`；順便修好未讀數 badge 設了 `hidden` 仍顯示。使用者重新 build 安裝完成。提醒：`npm run tauri build` 只產生安裝檔（`src-tauri\target\release\bundle\nsis\`），要先從系統列結束舊版再執行安裝檔才會換新
 - 音波動畫：Phase 2 語音完成後再做
 
 ## 下一步
