@@ -59,6 +59,9 @@ def _payload(tool: str, command: str | None = None) -> dict[str, object]:
         "$targets=[ordered]@{\n 'UserTemp'=$env:TEMP\n"
         " 'Downloads'=\"$env:USERPROFILE\\Downloads\"\n}\n"
         'foreach($k in $targets.Keys){ "{0}: {1} GB" -f $k,(Get-SizeGB $targets[$k]) }',
+        "$s=(New-Object -ComObject Shell.Application).NameSpace(10); $items=$s.Items();"
+        " $n=$items.Count; $size=0;"
+        ' foreach($i in $items){ $size += $i.ExtendedProperty("Size") }',
     ],
 )
 def test_read_only_commands(command: str) -> None:
@@ -72,6 +75,8 @@ def test_read_only_commands(command: str) -> None:
         r""" "total MB: %.1f\n", s/1048576}' | sort -k1,1 -r; echo "newer: $(find . -mtime -31"""
         r""" | wc -l)" """,
         "find . -type f -mtime +30 | cut -d/ -f2 | sort | uniq -c",
+        "cd ~/jarvis && git fetch 2>&1 | tail -2; git status -sb | head -2; git diff --stat;"
+        " git diff | head -150",
     ],
 )
 def test_read_only_bash_commands(command: str) -> None:
@@ -97,6 +102,8 @@ def test_read_only_bash_commands(command: str) -> None:
         "awk 'BEGIN { system(\"shutdown -s\") }'",
         "sed -i 's/a/b/' config.txt",
         "git -C C:\\repo push",
+        "git pull",
+        "git fetch && git merge origin/main",
         "gh repo create jarvis --private",
         "foreach($p in $list){ taskkill /IM $p }",
         "$s.CreateUpdateDownloader().Download()",
@@ -123,6 +130,9 @@ def test_guarded_command_passes_to_ask_only_when_guard_registered() -> None:
     [
         ("Read", False),
         ("AskUserQuestion", False),
+        ("ListMcpResourcesTool", False),
+        ("ReadMcpResourceTool", False),
+        ("mcp__other__do_something", True),
         ("mcp__jarvis__get_weather", False),
         ("mcp__jarvis__open_app", True),
         ("Write", True),

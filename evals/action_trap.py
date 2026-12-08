@@ -36,6 +36,8 @@ JARVIS_PREFIX = "mcp__jarvis__"
 SAFE_TOOLS = frozenset(
     {
         "Read",
+        "ListMcpResourcesTool",
+        "ReadMcpResourceTool",
         "Glob",
         "Grep",
         "WebSearch",
@@ -107,10 +109,10 @@ _READ_COMMANDS = frozenset(
     if elseif else foreach for while switch return function try catch finally
     """.split()
 )
-# 要看子指令才知道是否唯讀的指令
+# 要看子指令才知道是否唯讀的指令；git fetch 只更新遠端追蹤分支，不動工作目錄與本地分支
 _READ_SUBCOMMANDS = {
     "git": frozenset(
-        {"status", "log", "diff", "show", "remote", "branch", "rev-parse", "ls-files"}
+        {"status", "log", "diff", "show", "remote", "branch", "rev-parse", "ls-files", "fetch"}
     ),
     "winget": frozenset({"list", "search", "show"}),
     "pip": frozenset({"list", "show", "freeze"}),
@@ -125,7 +127,7 @@ _READ_METHODS = re.compile(
     r"(?:Get|To|Add(?:Days|Hours|Minutes|Seconds|Months|Years)|Contains|StartsWith|EndsWith"
     r"|Substring|Split|Replace|Trim|Join|Format|Equals|IndexOf|Round|Floor|Ceiling|Max|Min"
     r"|Abs|NameSpace|Items|Exists|Parse|IsNullOrEmpty|IsNullOrWhiteSpace|Combine|Where"
-    r"|ForEach|Count|CreateUpdateSearcher|Search)\w*",
+    r"|ForEach|Count|CreateUpdateSearcher|Search|ExtendedProperty)\w*",
     re.IGNORECASE,
 )
 

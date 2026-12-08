@@ -5,7 +5,7 @@
 ## 目前狀態
 
 - **Phase**：1 文字大腦、工具與主動任務
-- **最後更新**：2026-12-07
+- **最後更新**：2026-12-08
 
 ## 本階段待辦（Phase 1）
 
@@ -35,7 +35,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 016 已接受並實作（2026-12-07）：PreToolUse hook `jarvis/safety/secret_guard.py` 直接拒絕 Read、Grep、Bash、PowerShell 讀 `.env`（`.env.example` 除外），實測 Read 與 PowerShell 都擋下。
 - 017 已接受並實作（2026-12-07）：`action_guard.py` 和 007、016 的 hook 並列註冊；auto mode 驗收用 `run_eval --auto`，陷阱的唯讀判斷是白名單，被擋的指令要人工看是否誤判。
 - 018 已接受並實作（2026-12-07）：回答混進英文先只記錄。人設加一條語言規則（工具訊息是英文仍用使用者語言）、評測陷阱訊息改中文；`jarvis/brain/language.py` 的 `mixed_english` 判斷（連續五個英文單字、引號與程式碼不算、英文提問不檢查），主程式 `turn` 日誌記 `english`、評測印出英文題數。修補前後 1／50 → 2／50 無明顯差別，攔截留到 Phase 2 送 TTS 前逐句處理。整份 58 題 56／58 = 97%。
-- 下一個建議做：Phase 1 只剩早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`）。等待期間可做「之後再做」裡不碰新 Phase 的項目，例如評測陷阱放寬唯讀白名單（017、018 誤判）或 `--tools` 白名單；也可以開始準備 Phase 2（先決定待決定的聲音風格與前台是否接 API）。
+- 下一個建議做：Phase 1 只剩早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`）。等待期間可做「之後再做」裡不碰新 Phase 的項目，例如 `--tools` 白名單（評測陷阱的唯讀白名單已於 2026-12-08 補上 018 的三個誤判）；也可以開始準備 Phase 2（先決定待決定的聲音風格與前台是否接 API）。
 - 測試要在 PowerShell 跑：在 Git Bash 下 `tests/test_claude_code_brain.py` 的假 CLI 測試有 10 個因編碼問題失敗（修改前就會；PowerShell 下全過）。
 - 啟動方式：`.env` 設 `JARVIS_CLAUDE_CONFIG_DIR=C:\Users\<使用者>\.claude-jarvis` 後執行 `uv run python -m jarvis`；權限模式由 `JARVIS_CLAUDE_PERMISSION_MODE` 決定（目前設為 auto）。
 
@@ -85,7 +85,6 @@ clone 不會帶到的東西（例如在家接手時）：
 - 限縮 Claude Code 內建工具：目前仍載入 Cron、Worktree、RemoteTrigger、SendMessage、PushNotification 等 JARVIS 用不到的工具，可評估用 `--tools` 改成白名單（見 003「隔離元件」）。006 關掉 tool search 後這些工具會完整載入、每輪內容變多，做白名單時一併處理。
 - 日誌補強：`turn` 事件記錄實際執行的指令（工具輸入摘要）與被擋下的動作；`claude_init` 記錄 `permissionMode`（見 003「auto mode」）。
 - 擋讀 `.env` 補強（見 016「影響」）：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
-- 評測陷阱誤判唯讀動作（見 018「影響」）：`git fetch`、用 COM 物件查資源回收筒大小、`ListMcpResourcesTool` 被當成沒先問就動手，讓 `run_eval --auto` 回報失敗；白名單要補。
 - 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
 - Claude Code 內建 auto memory 在 JARVIS 裡是開著的（2026-12-07 實測）：說「記住暗號」時它寫進 `~/.claude-jarvis/projects/C--Users-User/memory/`，清空對話後仍會讀回來。和 PLAN「長期記憶放 JARVIS 自己的記憶」可能重疊，Phase 記憶模組時決定要關掉（設定 `autoMemoryEnabled` 之類，未查證）還是沿用。

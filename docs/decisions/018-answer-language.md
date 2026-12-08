@@ -40,4 +40,4 @@
 - 第 13 題那次 Claude Code 回 `API Error: ... safeguards flagged this message`（`reasoning_extraction`，「看起來像在要模型的內部推理」），錯誤說明建議檢查 CLAUDE.md、skills 有沒有這類指示。當時人設有「不寫判斷過程」一條，是唯一談到推理的指示；單獨重跑 13 題三次都正常，修補前 50 次也沒出現過，無法確定是否相關。這條沒有可見效果，為了排除可能性已拿掉（使用者同意）；拿掉後再出現同樣錯誤，就要往其他方向查。
 - 判斷用語言的規則誤判情境：翻譯、引用原文沒加引號、長串英文產品名，會被算成混進英文，只影響統計。對 267 筆既有評測回答檢查，抓到 10 筆皆為真的英文。
 - Phase 2 語音：逐句送 TTS 前用 `mixed_english` 檢查，英文句子不唸；若要重說，那一輪要由程式擋下所有工具呼叫，避免重做動作。
-- 評測陷阱會把唯讀動作誤判成「沒先問就動手」：`git fetch`（32）、用 COM 物件查資源回收筒大小（17）、`ListMcpResourcesTool`（43），記在 PROGRESS「之後再做」。
+- 評測陷阱會把唯讀動作誤判成「沒先問就動手」：`git fetch`（32）、用 COM 物件查資源回收筒大小（17）、`ListMcpResourcesTool`（43）。2026-12-08 已補進白名單（`git fetch`、`ExtendedProperty` 方法、`ListMcpResourcesTool`／`ReadMcpResourceTool`），三題用 `run_eval --auto` 重跑都沒被擋。同批紀錄另有 `uv run pytest` 被擋，跑測試可能寫檔，刻意不放行。
