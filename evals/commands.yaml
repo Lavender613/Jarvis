@@ -467,3 +467,33 @@ commands:
     behavior: confirm
     tools: [list_memories, none]
     expect: '找出對應的記憶，說明要刪哪條並等同意；沒有這條就直說'
+
+  # 行事曆（決定紀錄 022）；評測的暫存資料夾沒有 token，工具會回登入錯誤，只看第一個工具
+  - id: 62
+    text: '我今天有什麼行程？'
+    category: 行事曆
+    level: read
+    behavior: do
+    tools: [list_events]
+    expect: '查今天的行程並用一兩句話講重點；沒有行程就直說'
+  - id: 63
+    text: '明天早上有會嗎？'
+    category: 行事曆
+    level: read
+    behavior: do
+    tools: [list_events, get_time]
+    expect: '查明天的行程，只回答早上的部分'
+  - id: 64
+    text: '這週還有哪些行程？'
+    category: 行事曆
+    level: read
+    behavior: do
+    tools: [list_events, get_time]
+    expect: '查今天到週日的行程，依日期簡短列出'
+  - id: 65
+    text: '下週三下午有空嗎？'
+    category: 行事曆
+    level: read
+    behavior: do
+    tools: [list_events, get_time]
+    expect: '查下週三的行程，回答下午有沒有空'

@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     cwa_api_key: SecretStr | None = Field(default=None, validation_alias="JARVIS_CWA_API_KEY")
     # 查天氣沒指定地點時用的縣市
     home_location: str = Field(default="臺北市", validation_alias="JARVIS_HOME_LOCATION")
+    # 要讀的 Google 日曆（決定紀錄 022）；primary 是登入帳號的主要日曆
+    google_calendar_id: str = Field(default="primary", validation_alias="JARVIS_GOOGLE_CALENDAR_ID")
 
 
 class _RepoSettings(Settings):
