@@ -35,7 +35,7 @@
 
 - 聲音處理都在本機，雲端只收到文字。
 - 大腦是常駐的 Claude Code process（stream-json），使用使用者的 Claude 訂閱，包在 `brain/base.py` 介面後面，日後可換成 Claude API。
-- 大腦每輪先帶入長期記憶（UserPromptSubmit hook 附上全部記憶，見 021），再決定是否呼叫工具。
+- 大腦每輪先帶入長期記憶（全部記憶附在使用者的話前面，見 021），再決定是否呼叫工具。
 - 權限用 Claude Code 的 auto mode 判斷；需要確認的動作由 JARVIS 轉問使用者。刪除等不可逆動作由 JARVIS 另外把關，一定先確認。
 - 對話閒置一段時間或使用者說「新任務」時送 `/clear` 清空，要長期記住的事放在 JARVIS 自己的記憶。
 - 桌面 UI 只顯示狀態與對話紀錄，不參與決策。

@@ -27,7 +27,7 @@ from jarvis.brain.claude_code import (
     mcp_config,
     parse_event,
 )
-from jarvis.config import get_settings
+from jarvis.memory.context import store_context
 from jarvis.memory.store import MemoryStore
 
 # 假的 claude：照 stream-json 格式回應。
@@ -304,30 +304,34 @@ def test_settings_register_action_guard_hook(tmp_path: Path) -> None:
     assert result["hookSpecificOutput"]["permissionDecision"] == "ask"
 
 
-def test_settings_register_memory_hook(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """hook 指令要能在別的資料夾執行，把資料庫裡的記憶附進這一輪（決定紀錄 021）。"""
-    monkeypatch.setenv("JARVIS_DATA_DIR", str(tmp_path / "data"))
-    MemoryStore(tmp_path / "data" / "jarvis.db").add("使用者喝咖啡不加糖")
-    # get_settings 有快取，前後都清掉，才會讀到暫存資料夾、也不影響其他測試
-    get_settings.cache_clear()
-    try:
-        settings = claude_settings()
-    finally:
-        get_settings.cache_clear()
-    [entry] = settings["hooks"]["UserPromptSubmit"]
-    [hook] = entry["hooks"]
-    payload = {"hook_event_name": "UserPromptSubmit", "prompt": "我咖啡怎麼喝"}
-    out = subprocess.run(
-        hook["command"],
-        shell=True,
-        cwd=tmp_path,
-        input=json.dumps(payload).encode("utf-8"),
-        capture_output=True,
-        check=True,
-    )
-    result = json.loads(out.stdout)["hookSpecificOutput"]
-    assert result["hookEventName"] == "UserPromptSubmit"
-    assert "[1] 使用者喝咖啡不加糖" in result["additionalContext"]
+def test_memory_context_prepended_except_commands(fake_cli: list[str]) -> None:
+    """長期記憶附在使用者的話前面，每輪重新讀；/clear 原樣送出（決定紀錄 021）。"""
+    contexts = iter(["記憶一", None])
+    brain = ClaudeCodeBrain(command=fake_cli, memory_context=lambda: next(contexts))
+
+    async def scenario() -> list[str]:
+        await brain.start()
+        try:
+            first = await _collect(brain, "你好")
+            await brain.reset()
+            second = await _collect(brain, "再見")
+        finally:
+            await brain.close()
+        return [
+            "".join(e.text for e in events if isinstance(e, TextDelta))
+            for events in (first, second)
+        ]
+
+    assert asyncio.run(scenario()) == ["收到：記憶一\n\n使用者說：你好", "收到：再見"]
+
+
+def test_memory_context_reads_store(tmp_path: Path) -> None:
+    db = tmp_path / "jarvis.db"
+    read = store_context(db)
+    assert read() is None
+    MemoryStore(db).add("使用者喝咖啡不加糖")
+    context = read()
+    assert context is not None and "[1] 使用者喝咖啡不加糖" in context
 
 
 def test_settings_ask_before_forget_and_disable_auto_memory() -> None:

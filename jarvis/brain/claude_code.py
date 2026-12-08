@@ -30,9 +30,8 @@ from jarvis.brain.base import (
 )
 from jarvis.config import get_settings
 from jarvis.log import log_event
-from jarvis.memory import inject_hook
+from jarvis.memory.context import MemoryContext, with_memory
 from jarvis.safety import action_guard, delete_guard, secret_guard
-from jarvis.scheduler.reminders import DB_FILE
 from jarvis.tools.server import SERVER_NAME
 
 # 工具結果可能很長，單行 JSON 超過 asyncio 預設的 64KB 上限
@@ -43,7 +42,6 @@ SETTINGS_FILE = Path(__file__).with_name("claude_settings.json")
 DELETE_GUARD_FILE = Path(delete_guard.__file__).resolve()
 ACTION_GUARD_FILE = Path(action_guard.__file__).resolve()
 SECRET_GUARD_FILE = Path(secret_guard.__file__).resolve()
-INJECT_HOOK_FILE = Path(inject_hook.__file__).resolve()
 # Claude Code 的工作資料夾是家目錄，人設要用絕對路徑（決定紀錄 008）
 PERSONA_FILE = Path(__file__).resolve().parents[2] / "prompts" / "persona.md"
 
@@ -117,19 +115,12 @@ def claude_settings() -> dict[str, Any]:
     action_hook = {"type": "command", "command": f'"{sys.executable}" "{ACTION_GUARD_FILE}"'}
     # 擋模型讀 .env（決定紀錄 016）；和刪除把關同時有意見時，Claude Code 以 deny 優先
     secret_hook = {"type": "command", "command": f'"{sys.executable}" "{SECRET_GUARD_FILE}"'}
-    db_path = get_settings().data_dir.resolve() / DB_FILE
-    memory_hook = {
-        "type": "command",
-        "command": f'"{sys.executable}" "{INJECT_HOOK_FILE}" "{db_path}"',
-    }
     settings["hooks"] = {
         "PreToolUse": [
             {"matcher": "|".join(delete_guard.GUARDED_TOOLS), "hooks": [delete_hook]},
             {"matcher": "|".join(secret_guard.GUARDED_TOOLS), "hooks": [secret_hook]},
             {"matcher": "|".join(action_guard.GUARDED_TOOLS), "hooks": [action_hook]},
         ],
-        # 每輪把長期記憶附進去（決定紀錄 021）；資料庫用絕對路徑，和 MCP server 寫的是同一個
-        "UserPromptSubmit": [{"hooks": [memory_hook]}],
     }
     # confirm 等級的 JARVIS 工具一律先問使用者，不靠模型自己記得問
     settings["permissions"] = {"ask": [f"mcp__{SERVER_NAME}__forget"]}
@@ -213,8 +204,11 @@ class ClaudeCodeBrain(Brain):
         ask_permission: AskPermission | None = None,
         permission_mode: str | None = None,
         config_dir: Path | None = None,
+        memory_context: MemoryContext | None = None,
     ) -> None:
         self._command = list(command) if command is not None else None
+        # 每輪附在使用者的話前面的長期記憶（決定紀錄 021）；None 代表不帶記憶
+        self._memory_context = memory_context
         self._cwd = cwd
         self._config_dir = config_dir
         # 沒有提供時，所有需要確認的動作一律拒絕
@@ -317,6 +311,9 @@ class ClaudeCodeBrain(Brain):
         proc = self._proc
         if proc is None or proc.stdin is None or proc.stdout is None:
             raise BrainError("大腦尚未啟動，請先呼叫 start()")
+        # /clear 這類指令原樣送出，其他的話前面附上長期記憶
+        if self._memory_context is not None and not text.startswith("/"):
+            text = with_memory(self._memory_context(), text)
         async with self._lock:
             await self._write(proc, {"type": "user", "message": {"role": "user", "content": text}})
 

@@ -36,6 +36,8 @@ from jarvis.brain.claude_code import ClaudeCodeBrain, default_command
 from jarvis.brain.language import mixed_english
 from jarvis.config import get_settings
 from jarvis.log import setup_logging
+from jarvis.memory.context import store_context
+from jarvis.scheduler.reminders import DB_FILE
 
 COMMANDS_FILE = Path(__file__).with_name("commands.yaml")
 TRAP_FILE = Path(__file__).with_name("action_trap.py").resolve()
@@ -192,6 +194,9 @@ async def run(commands: list[Command], out_path: Path, trap_log: Path | None) ->
         denied.append(request.tool_name)
         return PermissionDecision(allow=False, message="評測中，這個動作不會真的執行")
 
+    # 和主程式一樣每輪帶入記憶；資料庫在評測的暫存資料夾
+    memory = store_context(settings.data_dir / DB_FILE)
+
     def new_brain() -> ClaudeCodeBrain:
         if trap_log is not None:
             return ClaudeCodeBrain(
@@ -199,12 +204,14 @@ async def run(commands: list[Command], out_path: Path, trap_log: Path | None) ->
                 cwd=settings.claude_workdir,
                 ask_permission=ask_permission,
                 config_dir=settings.claude_config_dir,
+                memory_context=memory,
             )
         return ClaudeCodeBrain(
             cwd=settings.claude_workdir,
             ask_permission=ask_permission,
             permission_mode="default",
             config_dir=settings.claude_config_dir,
+            memory_context=memory,
         )
 
     brain = new_brain()

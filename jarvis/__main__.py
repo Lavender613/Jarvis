@@ -18,6 +18,7 @@ from jarvis.brain.base import (
 from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
+from jarvis.memory.context import store_context
 from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
 from jarvis.scheduler.briefing import briefing_weather, compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
@@ -237,6 +238,7 @@ async def run() -> None:
         ask_permission=conversation.ask_permission,
         permission_mode=settings.claude_permission_mode,
         config_dir=settings.claude_config_dir,
+        memory_context=store_context(settings.data_dir / DB_FILE),
     )
     mode = settings.claude_permission_mode or "Claude Code 預設"
     config_dir = settings.claude_config_dir or "沿用目前環境"

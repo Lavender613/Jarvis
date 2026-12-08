@@ -1,7 +1,7 @@
 """長期記憶的儲存（決定紀錄 021）。
 
-MCP server 寫入、列出、刪除；每輪對話由 UserPromptSubmit hook 讀出全部記憶附進那一輪。
-和提醒共用 `jarvis.db`。hook 由 Claude Code 直接用檔案路徑執行，這個模組只能用標準函式庫。
+MCP server 寫入、列出、刪除；主程式每輪讀出全部記憶附在使用者的話前面（`context.py`）。
+和提醒共用 `jarvis.db`。
 """
 
 import sqlite3
