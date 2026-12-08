@@ -26,6 +26,12 @@ GUARD_SCRIPT = Path(secret_guard.__file__)
         ("PowerShell", {"command": "type .env"}),
         ("PowerShell", {"command": "Get-Content 'C:\\jarvis\\.env' | Select-String KEY"}),
         ("PowerShell", {"command": "Copy-Item .env.example x; Get-Content .env.production"}),
+        # Google 登入憑證（決定紀錄 023）
+        ("Read", {"file_path": "C:\\Users\\User\\jarvis\\data\\google_token.json"}),
+        ("Read", {"file_path": "C:\\jarvis\\data\\Google_Client_Secret.json"}),
+        ("Grep", {"pattern": "refresh", "path": "C:\\jarvis\\data", "glob": "google_token.json"}),
+        ("Bash", {"command": "cat data/google_token.json"}),
+        ("PowerShell", {"command": "Get-Content data\\google_token.json | ConvertFrom-Json"}),
     ],
 )
 def test_reading_env_is_blocked(tool: str, tool_input: dict[str, object]) -> None:
@@ -44,6 +50,7 @@ def test_reading_env_is_blocked(tool: str, tool_input: dict[str, object]) -> Non
         ("Bash", {"command": "python -c \"import os; print(os.environ['PATH'])\""}),
         ("PowerShell", {"command": "$env:PATH"}),
         ("PowerShell", {"command": "Get-ChildItem C:\\jarvis"}),
+        ("Read", {"file_path": "C:\\jarvis\\jarvis\\tools\\google_auth.py"}),
         # 不是讀檔的工具不管
         ("Glob", {"pattern": "**/.env"}),
     ],

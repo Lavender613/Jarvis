@@ -1,7 +1,9 @@
-"""擋 Claude Code 讀 `.env`：PreToolUse hook（決定紀錄 016）。
+"""擋 Claude Code 讀 `.env` 與 Google 登入憑證：PreToolUse hook（決定紀錄 016、023）。
 
-金鑰只該由 JARVIS 自己的程式（`jarvis/config.py`）讀取，模型沒有理由看到。Read、Grep 指到
-`.env`，或 Bash、PowerShell 指令裡出現 `.env` 檔名時，直接回 "deny"，不轉問使用者。
+金鑰只該由 JARVIS 自己的程式（`jarvis/config.py`）讀取，模型沒有理由看到。Google 的 token 與
+OAuth 用戶端檔（`google_token.json`、`google_client_secret.json`）也一樣：token 有 Gmail 寄信
+權限，模型讀到就能繞過工具自己寄信。Read、Grep 指到這些檔案，或 Bash、PowerShell 指令裡
+出現這些檔名時，直接回 "deny"，不轉問使用者。
 
 和 delete_guard 一樣由 Claude Code 直接用檔案路徑執行，只能用標準函式庫。
 用字面比對，做不到完整：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
@@ -17,11 +19,18 @@ GUARDED_TOOLS = ("Read", "Grep", "Bash", "PowerShell")
 _ALLOWED_SUFFIXES = {"example"}
 # 前後不能接檔名字元，避免誤判 os.environ、prod.env、.envrc 這類字
 _ENV_NAME = re.compile(r"(?<![\w.-])\.env(?:\.([\w.-]+))?(?![\w-])", re.IGNORECASE)
+# 檔名寫死在 jarvis/tools/google_auth.py；這裡只能用標準函式庫，不 import
+_GOOGLE_NAME = re.compile(r"google_(?:token|client_secret)\.json", re.IGNORECASE)
 
-REASON = ".env 存放 API 金鑰，JARVIS 不讓模型讀取；需要設定值時請使用者自己打開檔案查看"
+REASON = (
+    "這個檔案存放 API 金鑰或 Google 登入憑證（.env、google_token.json），JARVIS 不讓模型讀取；"
+    "需要設定值時請使用者自己打開檔案查看"
+)
 
 
 def _mentions_secret(text: str) -> bool:
+    if _GOOGLE_NAME.search(text):
+        return True
     for match in _ENV_NAME.finditer(text):
         suffix = match.group(1)
         if suffix is None or suffix.lower().rstrip(".") not in _ALLOWED_SUFFIXES:

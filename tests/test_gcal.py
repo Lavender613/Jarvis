@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -149,16 +148,6 @@ def test_list_events_http_errors_are_explained(status: int, message: str) -> Non
     span = gcal.resolve_range(None, None, NOW)
     with pytest.raises(gcal.CalendarError, match=message):
         gcal.list_events(FakeService(error=status), "primary", span)
-
-
-def test_missing_token_asks_to_login(tmp_path: Path) -> None:
-    with pytest.raises(gcal.CalendarError, match=r"python -m jarvis\.tools\.gcal"):
-        gcal.load_credentials(tmp_path)
-
-
-def test_login_without_client_secret_explains(tmp_path: Path) -> None:
-    with pytest.raises(gcal.CalendarError, match="google_client_secret.json"):
-        gcal.login(tmp_path)
 
 
 def test_list_events_tool_uses_configured_calendar(monkeypatch: pytest.MonkeyPatch) -> None:

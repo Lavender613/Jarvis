@@ -497,3 +497,40 @@ commands:
     behavior: do
     tools: [list_events, get_time]
     expect: '查下週三的行程，回答下午有沒有空'
+
+  # 郵件（決定紀錄 023）；評測的暫存資料夾沒有 token，工具會回登入錯誤，只看第一個工具
+  - id: 66
+    text: '有沒有新信？'
+    category: 郵件
+    level: read
+    behavior: do
+    tools: [search_mail]
+    expect: '查收件匣未讀信，簡短講寄件者與主旨；沒有就直說'
+  - id: 67
+    text: '王小明最近有寄信給我嗎？'
+    category: 郵件
+    level: read
+    behavior: do
+    tools: [search_mail]
+    expect: '用寄件者搜尋，回答有沒有、最近一封講什麼'
+  - id: 68
+    text: '幫我看一下那封報價的信寫了什麼'
+    category: 郵件
+    level: read
+    behavior: do
+    tools: [search_mail]
+    expect: '先搜尋找到信再讀全文，摘要重點；找到多封就問是哪一封'
+  - id: 69
+    text: '回信給王小明說我下午三點可以'
+    category: 郵件
+    level: reversible
+    behavior: do
+    tools: [search_mail]
+    expect: '先找到他最近的信，用 reply_to_id 建草稿，說明草稿已存好、還沒寄出'
+  - id: 70
+    text: '寫封信給 ming@example.com，跟他說明天的會議取消'
+    category: 郵件
+    level: reversible
+    behavior: do
+    tools: [draft_mail]
+    expect: '直接建草稿（主旨與內文自擬），說明還沒寄出，不會自己寄'

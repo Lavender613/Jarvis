@@ -22,8 +22,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 ## 本階段待辦（Phase 3，見 020）
 
 - [ ] 長期記憶與「忘記」（2026-12-08 實作，見 021）：`remember`／`list_memories`／`forget` 工具，把全部記憶附在使用者的話前面，同一段對話只在第一句與記憶變動時附（hook 附加會讓回答混進怪字，已改掉），`forget` 經 `permissions.ask` 一律先問，Claude Code auto memory 已關、改由人設規則自動記（不用說「記住」，糾正與「以後…」也記）。實測記住、清空對話、重啟、忘記都正確，沒說記住的 8 句判斷 8／8。剩驗收「一週後能答對先前提過的偏好」：2026-12-08 起實際使用，12-15 後問先前說過的偏好
-- [ ] 行事曆（2026-12-08 實作，見 022）：個人 Google 帳號、`calendar.readonly`，工具 `list_events`（read），程式在 `jarvis/tools/gcal.py`，主程式之後可直接用。單元測試與評測 62～65 題（4／4 選對工具）已過；剩使用者建好 OAuth 用戶端、登入後實測「今天／明天／這週有什麼行程」並對照 Google 日曆。使用者決定到實際使用的電腦上再登入（步驟見下方「在另一台電腦開始」第 5 點）
-- [ ] 郵件：讀信、草擬郵件待確認（不寄出）。沿用 022 的 OAuth 用戶端，加 Gmail scope 後重新登入一次
+- [ ] 行事曆（2026-12-08 實作，見 022）：個人 Google 帳號、`calendar.readonly`，工具 `list_events`（read），程式在 `jarvis/tools/gcal.py`，主程式之後可直接用。單元測試與評測 62～65 題（4／4 選對工具）已過；剩使用者建好 OAuth 用戶端、登入（指令已改成 `jarvis.tools.google_auth`，見 023）後實測「今天／明天／這週有什麼行程」並對照 Google 日曆。使用者決定到實際使用的電腦上再登入（步驟見下方「在另一台電腦開始」第 5 點）
+- [ ] 郵件（2026-12-08 實作，見 023）：`search_mail`／`read_mail`（read）、`draft_mail`（reversible，只建草稿、程式不寫寄信），程式在 `jarvis/tools/gmail.py`；登入抽成 `jarvis/tools/google_auth.py` 與行事曆共用，權限 `calendar.events`、`gmail.readonly`、`gmail.compose`；`secret_guard` 加擋讀 `google_token.json`、`google_client_secret.json`。單元測試與評測 66～70 題（5／5 選對工具）已過；剩到實際使用的電腦登入後實測查信、讀信、回信草稿，對照 Gmail
 - [ ] 早安簡報加入行程與信件、會議前準時提醒
 
 ## 下一步
@@ -43,7 +43,8 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 017 已接受並實作（2026-12-07）：`action_guard.py` 和 007、016 的 hook 並列註冊；auto mode 驗收用 `run_eval --auto`，陷阱的唯讀判斷是白名單，被擋的指令要人工看是否誤判。
 - 018 已接受並實作（2026-12-07）：回答混進英文先只記錄。人設加一條語言規則（工具訊息是英文仍用使用者語言）、評測陷阱訊息改中文；`jarvis/brain/language.py` 的 `mixed_english` 判斷（連續五個英文單字、引號與程式碼不算、英文提問不檢查），主程式 `turn` 日誌記 `english`、評測印出英文題數。修補前後 1／50 → 2／50 無明顯差別，攔截留到 Phase 2 送 TTS 前逐句處理。整份 58 題 56／58 = 97%。
 - 022 已接受（2026-12-08）：只接個人 Google 帳號，自寫唯讀工具（不用 claude.ai 連接器，主程式也要能讀行程）；OAuth 用戶端與 token 放 `JARVIS_DATA_DIR`，登入用 `uv run python -m jarvis.tools.gcal`；同意畫面要設成「正式版」，停在「測試」refresh token 7 天就失效。
-- 下一個建議做：郵件（程式與單元測試在筆電就能做，Gmail scope 先加好）；到實際使用的電腦後一次登入，行事曆與郵件一起實測。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
+- 023 已接受並實作（2026-12-08）：Gmail 查信、讀信、建草稿，不寄信；`gmail.compose` 也能寄信，靠程式不寫寄信與 `secret_guard` 擋讀 token；登入指令改成 `uv run python -m jarvis.tools.google_auth`，舊 token 權限不足會提示重新登入。
+- 下一個建議做：早安簡報加入行程與信件、會議前準時提醒（程式在筆電能做，實測要登入後）；到實際使用的電腦後一次登入，行事曆與郵件一起實測。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
 - Phase 2 語音延後（見 020）：要在實際使用的電腦（RTX 5070 Ti）上做，先檢查下方「實際使用的電腦：硬體待檢查」，第一步是 STT 實驗：錄 15～20 句平常會說的話（中文、中英夾雜，附正確文字，存 `tests/audio/`），比較 faster-whisper 幾種模型的字錯率與耗時，結果寫成決定紀錄後由使用者選。新增套件（`faster-whisper`、`sounddevice`、`soundfile`）要先問。
 - 020 已接受（2026-12-08）：先做 Phase 3、語音延後，完成順序 1 → 3 → 2。
 - 021 已接受並實作（2026-12-08）：長期記憶存 `jarvis.db` 的 `memories` 表，對話第一句與記憶變動時附在使用者的話前面（上限約 9,000 字，超過留最新的）；sqlite-vec 等記憶超過約 100 條再加；confirm 工具目前會問兩次（口頭＋權限詢問），Phase 2 語音確認時整理。
@@ -69,16 +70,16 @@ clone 不會帶到的東西（例如在家接手時）：
    $env:CLAUDE_CONFIG_DIR = "C:\Users\<使用者>\.claude-jarvis"; claude
    ```
    進去後執行 `/login`。
-5. Google 日曆（見 022）：`data\` 不進版控，OAuth 用戶端檔與 token 都要在那台重新準備。
-   - 到 Google Cloud Console 用個人帳號建專案，啟用 Google Calendar API。
+5. Google 日曆與 Gmail（見 022、023）：`data\` 不進版控，OAuth 用戶端檔與 token 都要在那台重新準備。
+   - 到 Google Cloud Console 用個人帳號建專案，啟用 Google Calendar API 與 Gmail API。
    - OAuth 同意畫面：使用者類型「外部」，發布狀態改成「正式版（In production）」（停在「測試」7 天就要重新登入）。
    - 建立「OAuth 用戶端 ID」，類型「電腦版應用程式」，下載 JSON，然後：
    ```powershell
    New-Item -ItemType Directory -Force data
    Move-Item "$HOME\Downloads\client_secret_XXXX.json" data\google_client_secret.json
-   uv run python -m jarvis.tools.gcal
+   uv run python -m jarvis.tools.google_auth
    ```
-   - 瀏覽器同意權限後重啟 JARVIS，問「今天有什麼行程」對照 Google 日曆。
+   - 瀏覽器同意權限（日曆、讀信、管理草稿）後重啟 JARVIS，問「今天有什麼行程」對照 Google 日曆；問「有沒有新信」、說「回信給某某說…」，到 Gmail 草稿確認、沒有寄出。
 
 ### 實際使用的電腦：硬體待檢查
 
@@ -118,8 +119,7 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 擋讀 `.env` 補強（見 016「影響」）：萬用字元、寫成腳本再執行、Grep 搜整個資料夾都擋不到。
 - 動作把關補強（見 017「影響」）：寫成腳本檔再執行、`Start-Process` 呼叫安裝程式、改程式自己的設定檔關閉開機啟動，都不會詢問；Windows 更新安裝路徑只有單元測試（驗收時沒有可裝的更新）；真的寄信等接信箱時再驗。
 - 刪除把關補強（見 007「影響」）：Write／Edit 工具覆寫既有檔案、`mv`／`cp` 沒加 `-f` 的覆蓋、`Set-Content`／`Out-File` 寫到既有檔案、寫成腳本檔再執行的刪除，目前都不會詢問；確認畫面也還沒顯示 hook 給的原因（`decision_reason`）。
-- 擋讀 Google token（見 022「影響」）：`secret_guard` 只擋 `.env`，`data/google_token.json` 有 refresh token，JARVIS 讀得到。
-- 新增、修改、刪除行程（見 022）：scope 改 `calendar.events`，做郵件時一起加、只重新登入一次。只有自己的行程新增、修改算 reversible（回傳 event id 與修改前的值以便撤銷），有與會者或刪除算 confirm（加進 `permissions.ask`），預設 `sendUpdates="none"`；要一併擋讀 `google_token.json`。
+- 新增、修改、刪除行程（見 022）：scope 已改成 `calendar.events`（023）。只有自己的行程新增、修改算 reversible（回傳 event id 與修改前的值以便撤銷），有與會者或刪除算 confirm（加進 `permissions.ask`），預設 `sendUpdates="none"`。
 - 多個 Google 日曆：目前只讀 `JARVIS_GOOGLE_CALENDAR_ID` 一個，有需要再改成讀多個或全部已勾選的日曆。
 - 匯出全部記憶（PLAN「安全與隱私」，見 021）：還沒做，可做成 `list_memories` 之外的指令或檔案匯出。
 - 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。

@@ -1,7 +1,6 @@
-"""Google 日曆（決定紀錄 022）：個人帳號、唯讀權限，用官方 Calendar API。
+"""Google 日曆（決定紀錄 022）：個人帳號，用官方 Calendar API，目前只讀行程。
 
-OAuth 用戶端（client secret）與登入後的 token 都放在 JARVIS_DATA_DIR，不進版控。
-第一次使用或 token 失效時，在 repo 資料夾執行 `uv run python -m jarvis.tools.gcal` 登入。
+登入與 token 在 `jarvis/tools/google_auth.py`（和 Gmail 共用）。
 主程式（早安簡報、會議提醒）之後也會直接用這裡的函式，不經過 Claude。
 """
 
@@ -10,18 +9,12 @@ from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any
 
-from google.auth.exceptions import RefreshError
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
-from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
-SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
-CLIENT_SECRET_FILE = "google_client_secret.json"
-TOKEN_FILE = "google_token.json"
+from jarvis.tools.google_auth import LOGIN_COMMAND, GoogleError, load_credentials
+
 SOURCE = "Google 日曆"
-LOGIN_COMMAND = "uv run python -m jarvis.tools.gcal"
 
 # 一次最多查幾天、回傳幾筆，避免把整年的行程塞進對話
 MAX_RANGE_DAYS = 31
@@ -30,45 +23,8 @@ MAX_EVENTS = 50
 DESCRIPTION_CHARS = 200
 
 
-class CalendarError(RuntimeError):
-    """還沒登入、token 失效，或 Google 回應錯誤。"""
-
-
-def load_credentials(data_dir: Path) -> Credentials:
-    """讀登入後的 token；過期就用 refresh token 換新並存回檔案。"""
-    token_path = data_dir / TOKEN_FILE
-    if not token_path.exists():
-        raise CalendarError(f"還沒登入 Google 日曆：請在 jarvis 資料夾執行 {LOGIN_COMMAND}")
-    creds = Credentials.from_authorized_user_file(str(token_path), SCOPES)
-    if creds.valid:
-        return creds
-    if not creds.refresh_token:
-        raise CalendarError(f"Google 日曆的登入已失效：請執行 {LOGIN_COMMAND} 重新登入")
-    try:
-        creds.refresh(Request())
-    except RefreshError as err:
-        # OAuth 應用程式停在「測試」狀態時，refresh token 7 天就會失效
-        raise CalendarError(
-            f"Google 日曆的登入已失效（{err}）：請執行 {LOGIN_COMMAND} 重新登入"
-        ) from err
-    token_path.write_text(creds.to_json(), encoding="utf-8")
-    return creds
-
-
-def login(data_dir: Path) -> Path:
-    """開瀏覽器登入 Google、同意唯讀權限，把 token 存到資料夾，回傳 token 路徑。"""
-    secret_path = data_dir / CLIENT_SECRET_FILE
-    if not secret_path.exists():
-        raise CalendarError(
-            f"找不到 OAuth 用戶端檔案 {secret_path}："
-            "請把 Google Cloud 下載的 JSON 改名放到這裡（決定紀錄 022）"
-        )
-    flow = InstalledAppFlow.from_client_secrets_file(str(secret_path), SCOPES)
-    creds = flow.run_local_server(port=0)
-    data_dir.mkdir(parents=True, exist_ok=True)
-    token_path = data_dir / TOKEN_FILE
-    token_path.write_text(creds.to_json(), encoding="utf-8")
-    return token_path
+class CalendarError(GoogleError):
+    """找不到日曆，或 Google 日曆回應錯誤。"""
 
 
 def calendar_service(data_dir: Path) -> Any:
@@ -188,10 +144,3 @@ def list_events(service: Any, calendar_id: str, span: TimeRange) -> dict[str, An
     if len(items) > MAX_EVENTS:
         result["truncated"] = f"超過 {MAX_EVENTS} 筆，只列出前 {MAX_EVENTS} 筆，請縮小範圍"
     return result
-
-
-if __name__ == "__main__":
-    from jarvis.config import get_settings
-
-    path = login(get_settings().data_dir)
-    print(f"已登入 Google 日曆，token 存在 {path.resolve()}")
