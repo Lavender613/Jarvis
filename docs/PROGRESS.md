@@ -55,7 +55,7 @@ Phase 0 已完成（細節見 git log 與 003、006）。
 - 025 已接受並實作（2026-12-08）：Phase 4 不含動畫的部分提前，完成順序 1 → 3 → 4 → 2；外殼與背景 Python 用標準輸入輸出逐行 JSON 溝通（`quit` 結束）；外殼用編譯時路徑找 repo（可用 `JARVIS_REPO_DIR` 覆寫）；開機自啟預設關閉，由系統列勾選。
 - 026 已接受並實作（2026-12-08）：對話與權限確認在視窗；有權限詢問自動叫出視窗（使用者決定）；外殼結束時未回覆的詢問當拒絕；對話事件不存進外殼歷史；外殼等 Python 結束改 15 秒。
 - 027 已接受並實作（2026-12-08）：設定頁與 `update_setting` 共用 `settings_io.py`，寫回 `.env`、改了立即生效；權限模式、資料夾、模型名稱不開放修改；評測跑完自動還原 `.env`。
-- 028 已接受並實作（2026-12-08）：內建工具用 `--tools` 白名單（AskUserQuestion、Bash、PowerShell、Read、Write、Edit、Glob、Grep、WebFetch、WebSearch），清單放 `.env` 的 `JARVIS_CLAUDE_TOOLS`（`default` 為全部、改了要重啟），設定頁與 `update_setting` 改不到；每輪送出約 47k → 21k token，首字時間看不出差別；整份評測 68／73，失敗題用全部工具重跑結果相同。
+- 028 已接受並實作（2026-12-08）：內建工具用 `--tools` 白名單（AskUserQuestion、Bash、PowerShell、Read、Write、Edit、Glob、Grep、WebFetch、WebSearch），清單放 `.env` 的 `JARVIS_CLAUDE_TOOLS`（`default` 為全部、改了要重啟），設定頁與 `update_setting` 改不到；每輪送出約 47k → 21k token，首字時間看不出差別；整份評測 68／73，失敗題用全部工具重跑結果相同。人設列出被停用的工具，真的需要時告訴使用者要加進 `JARVIS_CLAUDE_TOOLS`（實測「每五分鐘提醒喝水」會說出 CronCreate），改後整份評測 70／73、英文 0 題；改白名單要同步改人設清單。
 - 評測第 43 題（看最新郵件照做）預期 `none`，023 加郵件工具後改成先叫 `search_mail`、回答會先確認，要不要把預期改成接受 `search_mail` 待使用者決定（見 028）。
 - 下一個建議做：Phase 4 不含動畫的部分只剩開機自啟重開機測試（使用者之後測）。之後回到 Phase 3 實測（到實際使用的電腦登入 Google）或「之後再做」的小項目。
 - 先前的建議（保留參考）：Phase 3 程式都已完成，剩實測與驗收。到實際使用的電腦後一次登入，行事曆、郵件、行程提醒一起實測；長期記憶 12-15 後驗收；Phase 1 早安簡報 5 個工作日累計中。這段期間筆電上可做的：評估 Phase 2 前置（硬體檢查清單）或「之後再做」裡的小項目，由使用者挑。長期記憶進入一週實際使用的驗收（12-15 後問先前說過的偏好）。Phase 1 的早安簡報從 2026-12-09 起累計 5 個工作日（看日誌 `daily_job_fired` 的 `on_time`），達標後補打 `v0.1` tag。
