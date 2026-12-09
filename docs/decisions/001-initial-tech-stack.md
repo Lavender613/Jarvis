@@ -1,6 +1,6 @@
 # 001 初始技術選型
 
-- **狀態**：提議中（Phase 0 驗證後改為已接受）。「大腦」與「工具整合」兩項已由 `003-claude-code-computer-operation.md` 取代（2026-12-07）：大腦改為常駐的 Claude Code，工具改用 Claude Code 內建工具。
+- **狀態**：提議中（Phase 0 驗證後改為已接受）。「大腦」與「工具整合」兩項已由 `003-claude-code-computer-operation.md` 取代（2026-12-07）：大腦改為常駐的 Claude Code，工具改用 Claude Code 內建工具。「語音管線框架」「語音轉文字」「文字轉語音」三項已由 `034-voice-stack.md` 取代（2026-12-09）。
 - **日期**：2026-12-02
 
 ## 背景

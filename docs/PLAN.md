@@ -1,7 +1,7 @@
 # 專案計畫
 
 > 這是專案的準則文件。重大改動需同時新增一份 `decisions/` 紀錄。
-> 最後更新：2026-12-07
+> 最後更新：2026-12-09
 >
 > 主要用途是開放式的電腦操作：大腦是常駐的 Claude Code，見 `decisions/003-claude-code-computer-operation.md`。
 
@@ -27,7 +27,7 @@
 ## 架構
 
 ```text
-麥克風 → 喚醒詞(openWakeWord) → VAD + 語音轉文字(faster-whisper) → 大腦(常駐 Claude Code) → 文字轉語音 → 喇叭
+麥克風 → 喚醒詞(openWakeWord) → VAD + 語音轉文字(faster-whisper) → 大腦(常駐 Claude Code) → 文字轉語音(本機) → 喇叭
                                                                           │
                                                            ┌──────────────┼──────────────┐
                                                        長期記憶     權限確認(auto mode＋刪除把關) → Claude Code 內建工具
@@ -49,18 +49,18 @@
 
 ## 技術選型
 
-詳見 `decisions/001-initial-tech-stack.md`。
+詳見 `decisions/001-initial-tech-stack.md`；語音部分見 `decisions/034-voice-stack.md`。
 
 | 模組 | 選擇 | 備援 |
 | --- | --- | --- |
 | 語言 | Python 3.12 | — |
-| 語音管線框架 | Pipecat | LiveKit Agents |
+| 語音管線框架（見 034） | 自寫 asyncio（第一版只用喚醒詞打斷） | Pipecat（要隨時插話時再評估） |
 | 喚醒詞 | openWakeWord | Porcupine |
-| VAD | Silero VAD | WebRTC VAD |
-| 語音轉文字 | faster-whisper（本機） | 雲端 Whisper |
+| VAD | Silero VAD（固定靜音門檻） | 加 smart-turn 判斷說完 |
+| 語音轉文字（見 034） | faster-whisper（本機，候選 Breeze ASR 25） | — （不用雲端，聲音不出電腦） |
 | 大腦（見 003） | 常駐 Claude Code（訂閱） | Claude API（Phase 2 評估前台時再決定） |
 | 工具整合（見 003） | Claude Code 內建工具（shell、檔案、網頁）＋ MCP | 自寫 function calling |
-| 文字轉語音 | ElevenLabs | edge-tts |
+| 文字轉語音（見 034） | 本機模型複製指定聲音（BreezyVoice、CosyVoice 2、GPT-SoVITS 實驗後選） | Azure TTS 預設聲音（edge-tts） |
 | 記憶（見 021） | SQLite（記憶多了再加 sqlite-vec） | Chroma |
 | 桌面 UI | Tauri | Electron |
 
@@ -125,7 +125,7 @@
 | 中文提問卻回英文（約 2%～4%，見 018） | 人設要求跟著使用者語言；日誌記 `english` 統計頻率；Phase 2 送 TTS 前逐句檢查，英文句子不唸 |
 | 喚醒詞誤觸發或叫不醒 | 調門檻；必要時用自己的錄音訓練專屬模型 |
 | 中英夾雜辨識不準 | large 模型＋詞彙提示；必要時改雲端 STT |
-| 自己的聲音被自己聽到 | 回音消除，或說話時只保留喚醒詞打斷 |
+| 自己的聲音被自己聽到 | 第一版說話時只保留喚醒詞打斷（見 034）；要隨時插話時再做回音消除 |
 | 模型誤執行危險動作 | 權限分級、確認流程、稽核紀錄 |
 | 訂閱額度不夠用 | 定期 `/clear`、限制上下文長度；必要時改接 API 並設花費上限 |
 | 中途失去動力 | 每個 Phase 都產出可用版本，Phase 2 起每天自用 |
