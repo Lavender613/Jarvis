@@ -24,9 +24,10 @@ const HISTORY_LIMIT: usize = 50;
 /// 要比 Python 等 Claude Code 結束的 10 秒長，否則 Python 來不及收尾
 const QUIT_TIMEOUT: Duration = Duration::from_secs(15);
 /// 對話過程與設定頁的事件只轉給視窗、不存進歷史，避免逐字串流把通知擠掉
-const TRANSIENT_EVENTS: [&str; 8] = [
+const TRANSIENT_EVENTS: [&str; 9] = [
     "text",
     "tool",
+    "memory",
     "turn_done",
     "permission_request",
     "reset",

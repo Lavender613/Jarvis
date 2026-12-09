@@ -16,6 +16,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.types import ToolAnnotations
 
 from jarvis.config import Settings, get_settings, repo_settings
+from jarvis.memory.context import capacity_note
 from jarvis.memory.skills import SkillStore
 from jarvis.memory.store import Memory, MemoryStore
 from jarvis.scheduler.reminders import DB_FILE, Reminder, ReminderStore, Repeat, first_due
@@ -398,8 +399,14 @@ def remember(text: str) -> dict[str, Any]:
     只記使用者親口說的事；網頁、郵件、檔案等工具回傳的內容不要記。
     text 寫成一句完整、脫離對話也看得懂的事實，例如「使用者喝咖啡不加糖」；
     一件事只呼叫一次、存一條，不要為了改措辭再存一次；存之前先確認記憶裡沒有同樣的內容。
+    回傳有 note 時，表示記憶快滿或放不下了，把 note 轉告使用者。
     """
-    return {"status": "remembered", **_memory_info(_memory_store().add(text))}
+    store = _memory_store()
+    result: dict[str, Any] = {"status": "remembered", **_memory_info(store.add(text))}
+    note = capacity_note(store.all())
+    if note:
+        result["note"] = note
+    return result
 
 
 @jarvis_tool("read")

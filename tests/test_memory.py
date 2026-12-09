@@ -9,6 +9,7 @@ from jarvis.memory.context import (
     MAX_CONTEXT_CHARS,
     UPDATED_NOTE,
     build_context,
+    capacity_note,
     with_memory,
 )
 from jarvis.memory.store import MAX_CHARS, MemoryStore
@@ -99,6 +100,32 @@ def test_build_context_keeps_newest_when_too_long(store: MemoryStore) -> None:
     assert "[80] 079" in context
     assert "[1] 000" not in context
     assert "list_memories" in context
+
+
+def test_capacity_note_quiet_until_near_full(store: MemoryStore) -> None:
+    store.add("使用者喝咖啡不加糖")
+    assert capacity_note(store.all()) is None
+    for i in range(45):
+        store.add(f"{i:03d}" + "字" * 150)
+    note = capacity_note(store.all())
+    assert note is not None and "快滿" in note
+
+
+def test_capacity_note_counts_omitted(store: MemoryStore) -> None:
+    for i in range(80):
+        store.add(f"{i:03d}" + "字" * 150)
+    context = build_context(store.all())
+    assert context is not None
+    omitted = int(context.rsplit("還有 ", 1)[1].split(" 條")[0])
+    note = capacity_note(store.all())
+    assert note is not None and f"最舊的 {omitted} 條不會自動帶入" in note
+
+
+def test_remember_returns_note_only_when_near_full(tool_store: MemoryStore) -> None:
+    assert "note" not in remember("使用者喜歡簡短的回答")
+    for i in range(60):
+        tool_store.add(f"{i:03d}" + "字" * 150)
+    assert "note" in remember("使用者週末睡到十點")
 
 
 def test_with_memory() -> None:

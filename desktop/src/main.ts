@@ -81,6 +81,7 @@ const CHAT_EVENTS = new Set([
   "chat_error",
   "text",
   "tool",
+  "memory",
   "turn_done",
   "reset",
   "permission_request",
@@ -366,6 +367,12 @@ window.addEventListener("DOMContentLoaded", async () => {
         // 工具之後的文字另起一段，讀起來比較清楚
         answer = null;
         system(`工具 ${event.name}　${event.detail ?? ""}`, "tool");
+        break;
+      case "memory":
+        // 記住、忘記的內容單獨一行，記錯了可以馬上說「忘記」
+        answer = null;
+        system(event.text ?? "", "memory");
+        if (event.warning) system(event.warning, "memory warning");
         break;
       case "reset":
         answer = null;

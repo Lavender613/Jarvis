@@ -17,6 +17,7 @@ from jarvis.brain.base import (
     PermissionDecision,
     PermissionRequest,
     TextDelta,
+    ToolResult,
     ToolUse,
     TurnDone,
 )
@@ -35,6 +36,7 @@ from jarvis.scheduler.watches import Watch, WatchStore, watch_pages
 from jarvis.settings_io import LiveSettings, SettingError, describe, update
 from jarvis.tools import gcal
 from jarvis.tools.gcal import AgendaItem, TimeRange
+from jarvis.tools.server import SERVER_NAME
 from jarvis.ui.display import TERMINAL, Display, JsonDisplay
 
 EXIT_WORDS = {"exit", "quit", "離開", "結束"}
@@ -60,6 +62,30 @@ def _timing(fields: dict[str, Any]) -> str:
 def _summarize(data: dict[str, Any], limit: int = 120) -> str:
     detail = json.dumps(data, ensure_ascii=False)
     return detail if len(detail) <= limit else detail[: limit - 3] + "..."
+
+
+REMEMBER_TOOL = f"mcp__{SERVER_NAME}__remember"
+FORGET_TOOL = f"mcp__{SERVER_NAME}__forget"
+
+
+def memory_notice(name: str, content: str) -> dict[str, Any] | None:
+    """remember／forget 成功後給視窗的提示（決定紀錄 032），讓使用者當下知道記了或忘了什麼。
+
+    內容取自工具結果而不是模型給的參數，顯示的就是資料庫實際存進或刪掉的；結果解析不了就不顯示。
+    """
+    try:
+        result = json.loads(content)
+    except json.JSONDecodeError:
+        log_event("memory_notice_unparsed", tool=name)
+        return None
+    if not isinstance(result, dict):
+        return None
+    if name == REMEMBER_TOOL and result.get("text"):
+        return {"text": f"已記住：{result['text']}", "warning": result.get("note")}
+    if name == FORGET_TOOL and result.get("forgotten"):
+        texts = "；".join(str(m.get("text", "")) for m in result["forgotten"])
+        return {"text": f"已忘記：{texts}", "warning": None}
+    return None
 
 
 def _answer_question(question: dict[str, Any], read: Callable[[str], str]) -> str:
@@ -593,12 +619,21 @@ class DesktopChat:
                 self.display.emit("turn_done", is_error=False, error=None, timing="")
                 return
             turn = self.turn = TurnRecord(text)
+            # 等結果才知道 remember／forget 有沒有成功（forget 可能被拒絕）
+            memory_calls: dict[str, str] = {}
             async for event in brain.ask(text):
                 turn.on_event(event)
                 if isinstance(event, TextDelta):
                     self.display.emit("text", text=event.text)
                 elif isinstance(event, ToolUse):
                     self.display.emit("tool", name=event.name, detail=_summarize(event.input))
+                    if event.name in (REMEMBER_TOOL, FORGET_TOOL) and event.id:
+                        memory_calls[event.id] = event.name
+                elif isinstance(event, ToolResult):
+                    name = memory_calls.pop(event.tool_use_id, None)
+                    notice = name and not event.is_error and memory_notice(name, event.content)
+                    if notice:
+                        self.display.emit("memory", **notice)
                 elif isinstance(event, TurnDone):
                     fields = turn.fields(
                         is_error=event.is_error, claude_ms=event.duration_ms, answer=event.result

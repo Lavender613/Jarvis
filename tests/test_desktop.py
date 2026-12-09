@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from jarvis.__main__ import DesktopChat
+from jarvis.__main__ import DesktopChat, memory_notice
 from jarvis.brain.base import (
     AskPermission,
     Brain,
@@ -20,6 +20,7 @@ from jarvis.brain.base import (
     PermissionDecision,
     PermissionRequest,
     TextDelta,
+    ToolResult,
     ToolUse,
     TurnDone,
 )
@@ -174,6 +175,40 @@ def test_say_streams_answer_and_timing() -> None:
     assert events[2]["name"] == "mcp__jarvis__now"
     assert events[-1]["is_error"] is False and "完成" in events[-1]["timing"]
     assert brains[0].asked == ["幾點了"]
+
+
+def test_memory_notice_after_successful_remember_and_forget() -> None:
+    remembered = json.dumps({"status": "remembered", "id": 3, "text": "使用者喝咖啡不加糖"})
+    forgotten = json.dumps({"forgotten": [{"id": 1, "text": "甲"}], "not_found": []})
+    script = [
+        ToolUse("mcp__jarvis__remember", {"text": "模型給的參數"}, "t1"),
+        ToolResult("t1", False, remembered),
+        ToolUse("mcp__jarvis__forget", {"memory_ids": [1]}, "t2"),
+        ToolResult("t2", True, "使用者拒絕"),
+        ToolUse("mcp__jarvis__forget", {"memory_ids": [1]}, "t3"),
+        ToolResult("t3", False, forgotten),
+        TurnDone("好"),
+    ]
+
+    async def steps(chat: DesktopChat, stream: io.StringIO) -> None:
+        await _wait_for(stream, "chat_ready")
+        chat.handle_line(_say("記住我喝咖啡不加糖，然後忘記甲"))
+        await _wait_for(stream, "turn_done")
+
+    events, _ = asyncio.run(_run_chat(script, steps))
+    notices = [e for e in events if e["type"] == "memory"]
+    assert [n["text"] for n in notices] == ["已記住：使用者喝咖啡不加糖", "已忘記：甲"]
+    assert notices[0]["warning"] is None
+
+
+def test_memory_notice_carries_capacity_warning_and_ignores_bad_results() -> None:
+    content = json.dumps({"text": "甲", "note": "長期記憶快滿了"})
+    assert memory_notice("mcp__jarvis__remember", content) == {
+        "text": "已記住：甲",
+        "warning": "長期記憶快滿了",
+    }
+    assert memory_notice("mcp__jarvis__remember", "不是 JSON") is None
+    assert memory_notice("mcp__jarvis__forget", json.dumps({"forgotten": []})) is None
 
 
 def test_permission_round_trip_allow_and_deny() -> None:
