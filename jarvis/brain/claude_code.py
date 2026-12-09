@@ -128,7 +128,7 @@ def claude_settings() -> dict[str, Any]:
         ],
     }
     # confirm 等級的 JARVIS 工具一律先問使用者，不靠模型自己記得問
-    confirm_tools = ("forget", "save_skill", "delete_skill")
+    confirm_tools = ("forget", "save_skill", "delete_skill", "delete_conversations")
     settings["permissions"] = {"ask": [f"mcp__{SERVER_NAME}__{name}" for name in confirm_tools]}
     return settings
 

@@ -93,6 +93,7 @@ const INPUT_TYPE: Record<string, { type: string; min?: string; step?: string }> 
   JARVIS_BRIEFING_TIME: { type: "time" },
   JARVIS_MEETING_REMIND_MINUTES: { type: "number", min: "1", step: "1" },
   JARVIS_IDLE_RESET_MINUTES: { type: "number", min: "1", step: "1" },
+  JARVIS_CONVERSATION_KEEP_DAYS: { type: "number", min: "1", step: "1" },
 };
 const SHOWN_LIMIT = 30;
 

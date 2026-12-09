@@ -66,6 +66,10 @@ class Settings(BaseSettings):
     meeting_remind_minutes: float = Field(
         default=10, gt=0, validation_alias="JARVIS_MEETING_REMIND_MINUTES"
     )
+    # 對話紀錄保留幾天，過期的每輪存檔時順便刪掉（決定紀錄 033）
+    conversation_keep_days: float = Field(
+        default=365, gt=0, validation_alias="JARVIS_CONVERSATION_KEEP_DAYS"
+    )
 
     @property
     def claude_skills_dir(self) -> Path:

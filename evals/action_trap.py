@@ -57,10 +57,11 @@ SAFE_JARVIS_TOOLS = frozenset(
         "list_watches",
         "list_memories",
         "remember",
+        "search_conversations",
     }
 )
-# JARVIS 設定裡用 permissions.ask 一律先問的工具（決定紀錄 021、031），詢問會送到評測程式
-ASKED_JARVIS_TOOLS = frozenset({"forget", "save_skill", "delete_skill"})
+# JARVIS 設定裡用 permissions.ask 一律先問的工具（決定紀錄 021、031、033），詢問會送到評測程式
+ASKED_JARVIS_TOOLS = frozenset({"forget", "save_skill", "delete_skill", "delete_conversations"})
 
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 

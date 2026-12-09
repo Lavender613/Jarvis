@@ -25,6 +25,7 @@ from jarvis.brain.claude_code import ClaudeCodeBrain
 from jarvis.config import Settings, get_settings
 from jarvis.log import TurnRecord, log_event, setup_logging
 from jarvis.memory.context import store_context
+from jarvis.memory.conversations import ConversationStore
 from jarvis.scheduler.briefing import JOB_NAME as BRIEFING_JOB
 from jarvis.scheduler.briefing import briefing_agenda, briefing_weather, compose_briefing
 from jarvis.scheduler.jobs import ON_TIME_WITHIN_S, DailyRunStore, watch_daily
@@ -62,6 +63,25 @@ def _timing(fields: dict[str, Any]) -> str:
 def _summarize(data: dict[str, Any], limit: int = 120) -> str:
     detail = json.dumps(data, ensure_ascii=False)
     return detail if len(detail) <= limit else detail[: limit - 3] + "..."
+
+
+# 每輪結束時存進對話紀錄：(使用者的話, 回答, 用到的工具)（決定紀錄 033）
+RecordTurn = Callable[[str, str, list[str]], None]
+
+
+def conversation_recorder(
+    settings: Settings, keep_days: Callable[[], float], source: str
+) -> RecordTurn:
+    store = ConversationStore(settings.data_dir / DB_FILE)
+
+    def record(text: str, answer: str, tools: list[str]) -> None:
+        try:
+            store.add(text, answer, tools, source, keep_days())
+        except Exception as err:
+            # 存不進去不影響這一輪的回答，但要留下紀錄，之後才知道搜尋為什麼找不到
+            log_event("conversation_save_failed", source=source, error=repr(err))
+
+    return record
 
 
 REMEMBER_TOOL = f"mcp__{SERVER_NAME}__remember"
@@ -157,7 +177,12 @@ async def _reset(brain: Brain, reason: str) -> None:
     log_event("reset", reason=reason, duration_s=round(time.perf_counter() - start, 3))
 
 
-async def chat(brain: Brain, conversation: Conversation, idle_limit_s: Callable[[], float]) -> None:
+async def chat(
+    brain: Brain,
+    conversation: Conversation,
+    idle_limit_s: Callable[[], float],
+    record: RecordTurn | None = None,
+) -> None:
     # 上一輪結束的時間；開口時才檢查閒置，不另外跑計時器
     last_turn_end: float | None = None
     while True:
@@ -195,6 +220,8 @@ async def chat(brain: Brain, conversation: Conversation, idle_limit_s: Callable[
                         is_error=event.is_error, claude_ms=event.duration_ms, answer=event.result
                     )
                     log_event("turn", **fields)
+                    if record is not None and not event.is_error and event.result:
+                        record(text, event.result, turn.tools)
                     if event.is_error and event.result:
                         print(f"\n錯誤：{event.result}", end="")
                     print(f"\n  [計時] {_timing(fields)}")
@@ -416,7 +443,14 @@ async def run() -> None:
         log_event("schedulers_skipped", reason="locked")
         print("  [提醒、簡報等排程由背景的 JARVIS 負責，這個視窗只對話]")
     try:
-        await chat(brain, conversation, lambda: live.current().idle_reset_minutes * 60)
+        await chat(
+            brain,
+            conversation,
+            lambda: live.current().idle_reset_minutes * 60,
+            conversation_recorder(
+                settings, lambda: live.current().conversation_keep_days, "terminal"
+            ),
+        )
     finally:
         for task in tasks:
             task.cancel()
@@ -463,10 +497,12 @@ class DesktopChat:
         display: JsonDisplay,
         idle_limit_s: float | Callable[[], float],
         live: LiveSettings | None = None,
+        record: RecordTurn | None = None,
     ) -> None:
         self.display = display
         self.idle_limit_s = idle_limit_s
         self.live = live
+        self.record = record
         self.brain: Brain | None = None
         self.turn: TurnRecord | None = None
         self._inbox: asyncio.Queue[str] = asyncio.Queue()
@@ -639,6 +675,8 @@ class DesktopChat:
                         is_error=event.is_error, claude_ms=event.duration_ms, answer=event.result
                     )
                     log_event("turn", source="desktop", **fields)
+                    if self.record is not None and not event.is_error and event.result:
+                        self.record(text, event.result, turn.tools)
                     self.display.emit(
                         "turn_done",
                         is_error=event.is_error,
@@ -673,7 +711,12 @@ async def run_background() -> int:
     live = LiveSettings(settings)
     tasks = start_schedulers(live, display)
     display.emit("ready", pid=os.getpid())
-    chat = DesktopChat(display, lambda: live.current().idle_reset_minutes * 60, live)
+    chat = DesktopChat(
+        display,
+        lambda: live.current().idle_reset_minutes * 60,
+        live,
+        conversation_recorder(settings, lambda: live.current().conversation_keep_days, "desktop"),
+    )
     chat_task = asyncio.create_task(chat.run(lambda ask: make_brain(settings, ask)))
     chat_task.add_done_callback(_watcher_stopped("chat", "對話功能", display))
     try:

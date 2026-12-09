@@ -419,6 +419,7 @@ def test_settings_ask_before_forget_and_disable_auto_memory() -> None:
         "mcp__jarvis__forget",
         "mcp__jarvis__save_skill",
         "mcp__jarvis__delete_skill",
+        "mcp__jarvis__delete_conversations",
     ]
     assert settings["autoMemoryEnabled"] is False
 

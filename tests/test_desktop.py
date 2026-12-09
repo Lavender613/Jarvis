@@ -177,6 +177,25 @@ def test_say_streams_answer_and_timing() -> None:
     assert brains[0].asked == ["幾點了"]
 
 
+def test_successful_turns_are_recorded_for_search() -> None:
+    script = [ToolUse("WebSearch", {"query": "拉麵"}), TextDelta("一蘭"), TurnDone("一蘭")]
+    recorded: list[tuple[str, str, list[str]]] = []
+
+    async def steps(chat: DesktopChat, stream: io.StringIO) -> None:
+        chat.record = lambda text, answer, tools: recorded.append((text, answer, tools))
+        await _wait_for(stream, "chat_ready")
+        chat.handle_line(_say("推薦拉麵"))
+        await _wait_for(stream, "turn_done")
+        brain = chat.brain
+        assert isinstance(brain, FakeBrain)
+        brain.script = [TurnDone("額度用完", is_error=True)]
+        chat.handle_line(_say("再一次"))
+        await _wait_for(stream, "turn_done", 2)
+
+    asyncio.run(_run_chat(script, steps))
+    assert recorded == [("推薦拉麵", "一蘭", ["WebSearch"])]
+
+
 def test_memory_notice_after_successful_remember_and_forget() -> None:
     remembered = json.dumps({"status": "remembered", "id": 3, "text": "使用者喝咖啡不加糖"})
     forgotten = json.dumps({"forgotten": [{"id": 1, "text": "甲"}], "not_found": []})

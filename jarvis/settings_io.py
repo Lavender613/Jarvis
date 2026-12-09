@@ -49,6 +49,12 @@ EDITABLE: tuple[Editable, ...] = (
         "請填大於 0 的分鐘數",
     ),
     Editable(
+        "JARVIS_CONVERSATION_KEEP_DAYS",
+        "conversation_keep_days",
+        "對話紀錄保留幾天",
+        "請填大於 0 的天數",
+    ),
+    Editable(
         "JARVIS_CWA_API_KEY",
         "cwa_api_key",
         "中央氣象署授權碼",
