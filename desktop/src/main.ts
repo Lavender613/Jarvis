@@ -274,6 +274,8 @@ window.addEventListener("DOMContentLoaded", async () => {
   const permissionCard = (event: JarvisEvent): HTMLLIElement => {
     const card = el("li", "msg card waiting");
     card.append(el("strong", "", `需要確認：${event.title ?? ""}`));
+    // JARVIS 把關 hook 給的原因（決定紀錄 030），比 Claude Code 的說明好懂，放在前面
+    if (event.reason) card.append(el("p", "", event.reason));
     if (event.description) card.append(el("p", "", event.description));
     if (event.detail) card.append(el("pre", "", event.detail));
     const actions = el("div", "actions");

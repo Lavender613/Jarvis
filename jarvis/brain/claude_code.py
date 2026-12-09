@@ -212,6 +212,14 @@ def init_summary(event: dict[str, Any]) -> dict[str, Any]:
     return summary
 
 
+def _hook_reason(request: dict[str, Any]) -> str | None:
+    """hook 要求詢問時的原因；其他來源（權限規則、auto mode 分類器）的原因不顯示。"""
+    if request.get("decision_reason_type") != "hook":
+        return None
+    reason = request.get("decision_reason")
+    return reason if isinstance(reason, str) and reason else None
+
+
 def permission_response(
     request_id: str, decision: PermissionDecision, original_input: dict[str, Any]
 ) -> dict[str, Any]:
@@ -338,6 +346,7 @@ class ClaudeCodeBrain(Brain):
                     input=tool_input,
                     title=request.get("title"),
                     description=request.get("description"),
+                    reason=_hook_reason(request),
                 )
             )
         await self._write(proc, permission_response(request_id, decision, tool_input))

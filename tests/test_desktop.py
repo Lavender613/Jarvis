@@ -178,7 +178,7 @@ def test_say_streams_answer_and_timing() -> None:
 
 def test_permission_round_trip_allow_and_deny() -> None:
     request = PermissionRequest(
-        "Bash", {"command": "shutdown /s"}, title="關機", description="會關機"
+        "Bash", {"command": "shutdown /s"}, title="關機", description="會關機", reason="要先問"
     )
     script = [request, TurnDone("好")]
 
@@ -187,6 +187,7 @@ def test_permission_round_trip_allow_and_deny() -> None:
         first = await _wait_for(stream, "permission_request")
         assert first["form"] == "permission" and first["title"] == "關機"
         assert first["description"] == "會關機" and "shutdown" in first["detail"]
+        assert first["reason"] == "要先問"
         chat.handle_line(json.dumps({"type": "permission", "id": first["id"], "allow": True}))
         await _wait_for(stream, "turn_done")
         chat.handle_line(_say("再關一次"))

@@ -131,3 +131,93 @@ def test_script_asks_when_input_is_broken() -> None:
     out = _run_script(b"not json")
     assert json.loads(out.stdout)["hookSpecificOutput"]["permissionDecision"] == "ask"
     assert b"delete_guard" in out.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'Set-Content notes.txt "new"',
+        "Set-Content -Path notes.txt -Value 'new'",
+        "Set-Content -Value 'new' -LiteralPath .\\notes.txt",
+        "Set-Content -Path:notes.txt -Value new",
+        "Get-Date | Out-File notes.txt",
+        "Get-Date | Out-File -Encoding utf8 -FilePath notes.txt",
+        "Get-Date | out-file notes.txt; Get-Item notes.txt",
+    ],
+)
+def test_content_cmdlet_onto_existing_file_needs_confirmation(command: str, tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("舊內容", encoding="utf-8")
+    reason = check("PowerShell", command, tmp_path)
+    assert reason is not None
+    assert "notes.txt" in reason
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        'Set-Content fresh.txt "new"',
+        "Get-Date | Out-File -FilePath fresh.txt",
+        "Get-Date | Out-File notes.txt -Append",
+        "Get-Date | Out-File notes.txt -NoClobber",
+        "Get-Date | Out-File -Append:$true notes.txt",
+        "Add-Content notes.txt 'more'",
+        "Get-Content notes.txt | Select-String Set-Content",
+    ],
+)
+def test_content_cmdlet_without_overwrite_passes(command: str, tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("舊內容", encoding="utf-8")
+    assert check("PowerShell", command, tmp_path) is None
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "Set-Content $path 'new'",
+        "Set-Content -Path (Join-Path $HOME a.txt) -Value x",
+        "Set-Content *.txt ''",
+    ],
+)
+def test_content_cmdlet_with_unknown_target_needs_confirmation(
+    command: str, tmp_path: Path
+) -> None:
+    reason = check("PowerShell", command, tmp_path)
+    assert reason is not None
+    assert "看不出目標" in reason
+
+
+def test_write_onto_existing_file_needs_confirmation(tmp_path: Path) -> None:
+    target = tmp_path / "notes.txt"
+    target.write_text("舊內容", encoding="utf-8")
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(target), "content": "新內容"},
+        "cwd": str(tmp_path),
+    }
+    result = decide(payload)
+    assert result is not None
+    output = result["hookSpecificOutput"]
+    assert isinstance(output, dict)
+    assert output["permissionDecision"] == "ask"
+    assert str(target) in str(output["permissionDecisionReason"])
+
+
+def test_write_new_file_passes(tmp_path: Path) -> None:
+    payload = {
+        "tool_name": "Write",
+        "tool_input": {"file_path": str(tmp_path / "fresh.txt"), "content": "x"},
+        "cwd": str(tmp_path),
+    }
+    assert decide(payload) is None
+
+
+def test_edit_is_not_guarded(tmp_path: Path) -> None:
+    # Edit 只改一部分，照人設「小設定直接改」不詢問（決定紀錄 030）
+    target = tmp_path / "notes.txt"
+    target.write_text("舊內容", encoding="utf-8")
+    payload = {
+        "tool_name": "Edit",
+        "tool_input": {"file_path": str(target), "old_string": "舊", "new_string": "新"},
+        "cwd": str(tmp_path),
+    }
+    assert decide(payload) is None
+    assert "Edit" not in delete_guard.GUARDED_TOOLS

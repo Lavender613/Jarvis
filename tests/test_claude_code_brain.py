@@ -86,7 +86,9 @@ FAKE_CLAUDE = textwrap.dedent(
             tool_input = QUESTION if tool == "AskUserQuestion" else {"command": "del x"}
             out({"type": "control_request", "request_id": "perm1",
                  "request": {"subtype": "can_use_tool", "tool_name": tool, "input": tool_input,
-                             "tool_use_id": "t1", "title": f"要執行 {tool}"}})
+                             "tool_use_id": "t1", "title": f"要執行 {tool}",
+                             "decision_reason": "會刪除檔案",
+                             "decision_reason_type": "hook" if tool == "Bash" else "rule"}})
             out({"type": "result", "subtype": "success", "is_error": False,
                  "result": json.dumps(read(), ensure_ascii=False)})
             continue
@@ -317,7 +319,8 @@ def test_settings_file_disables_synced_components() -> None:
 def test_settings_register_delete_guard_hook(tmp_path: Path) -> None:
     """hook 指令要能在別的資料夾執行，看到刪除就回 ask（決定紀錄 007）。"""
     [entry, _, _] = claude_settings()["hooks"]["PreToolUse"]
-    assert entry["matcher"] == "Bash|PowerShell"
+    # Write 覆寫既有檔案也要詢問（決定紀錄 030）
+    assert entry["matcher"] == "Bash|PowerShell|Write"
     [hook] = entry["hooks"]
     payload = {
         "tool_name": "PowerShell",
@@ -493,7 +496,9 @@ def test_permission_allow_sends_original_input(fake_cli: list[str]) -> None:
         return PermissionDecision(allow=True)
 
     reply = _permission_reply(fake_cli, "Bash", allow)
-    assert seen == [PermissionRequest("Bash", {"command": "del x"}, title="要執行 Bash")]
+    assert seen == [
+        PermissionRequest("Bash", {"command": "del x"}, title="要執行 Bash", reason="會刪除檔案")
+    ]
     assert reply == {
         "type": "control_response",
         "response": {
@@ -541,6 +546,24 @@ def test_terminal_question_free_text_and_multi_select() -> None:
     }
     free = decide_in_terminal(request, _scripted("都不要"))
     assert free.updated_input is not None and free.updated_input["answers"] == {"哪些？": "都不要"}
+
+
+def test_permission_reason_only_from_hook(fake_cli: list[str]) -> None:
+    seen: list[PermissionRequest] = []
+
+    async def deny(request: PermissionRequest) -> PermissionDecision:
+        seen.append(request)
+        return PermissionDecision(allow=False)
+
+    # 假 CLI 對 Bash 以外的工具標成權限規則（rule）來的，不是 hook
+    _permission_reply(fake_cli, "Write", deny)
+    assert seen[0].reason is None
+
+
+def test_terminal_permission_shows_reason(capsys: pytest.CaptureFixture[str]) -> None:
+    request = PermissionRequest("Write", {"file_path": "a.txt"}, reason="會覆寫既有檔案（a.txt）")
+    decide_in_terminal(request, _scripted("n"))
+    assert "原因：會覆寫既有檔案（a.txt）" in capsys.readouterr().out
 
 
 def test_terminal_permission_yes_and_no() -> None:

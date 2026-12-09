@@ -54,6 +54,8 @@ class PermissionRequest:
     input: dict[str, Any] = field(default_factory=dict)
     title: str | None = None
     description: str | None = None
+    # JARVIS 的 hook 要求詢問時給的原因（決定紀錄 030），例如「會覆寫既有檔案 xxx」
+    reason: str | None = None
 
 
 @dataclass(frozen=True)

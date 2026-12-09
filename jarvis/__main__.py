@@ -91,6 +91,8 @@ def decide_in_terminal(
         return PermissionDecision(allow=True, updated_input={**request.input, "answers": answers})
 
     print(f"\n  [需要確認] {request.title or request.tool_name}")
+    if request.reason:
+        print(f"  原因：{request.reason}")
     if request.description:
         print(f"  說明：{request.description}")
     print(f"  參數：{_summarize(request.input, 300)}")
@@ -417,6 +419,7 @@ def _permission_payload(request: PermissionRequest) -> dict[str, Any]:
         "form": "permission",
         "title": request.title or request.tool_name,
         "description": request.description or "",
+        "reason": request.reason or "",
         "detail": _summarize(request.input, 300),
     }
 
