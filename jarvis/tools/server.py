@@ -428,7 +428,7 @@ def _skill_store() -> SkillStore:
 def save_skill(name: str, description: str, steps: str) -> dict[str, Any]:
     """把使用者認可的做法存成 skill，之後遇到類似的事會載入照做（決定紀錄 031）。
 
-    只在使用者同意「把這個做法記下來」之後使用；不要用 Write、Bash 直接寫 skill 資料夾。
+    只在使用者要求「把這個做法記下來」時使用，不要主動提議；不要用 Write、Bash 直接寫 skill 資料夾。
     name：小寫英文、數字與連字號，例如 organize-downloads；同名會覆蓋（用來更新做法）。
     description：一句話寫什麼情況下用這個做法，例如「使用者要整理下載資料夾時使用」。
     steps：照著做就能完成的步驟與注意事項（Markdown），寫具體的路徑、規則與使用者的偏好，
