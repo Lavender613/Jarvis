@@ -9,6 +9,7 @@ Claude Code 直接用檔案路徑執行這支腳本，不在 jarvis 套件環境
 用字面比對，做不到完整：漏掉的寫法仍由 auto mode 的分類器判斷。
 """
 
+import glob
 import json
 import re
 import sys
@@ -63,8 +64,12 @@ _OVERWRITE_PATTERNS = [
 _REDIRECT = re.compile(r"(?<![>&\d=-])(?:\d)?>(?![>&])\s*(\"[^\"]+\"|'[^']+'|[^\s;&|)]+)")
 _NULL_TARGETS = {"$null", "/dev/null", "nul", "nul:"}
 
-# Set-Content、Out-File 會整個覆寫目標檔案；範圍算到下一個 ; | 或換行
-_CONTENT_WRITE = re.compile(r"\b(Set-Content|Out-File)\b([^;|\n]*)", re.IGNORECASE)
+# Set-Content、Out-File、Tee-Object 會整個覆寫目標檔案；範圍算到下一個 ; | 或換行
+_CONTENT_WRITE = re.compile(r"\b(Set-Content|Out-File|Tee-Object)\b([^;|\n]*)", re.IGNORECASE)
+# PowerShell 5.1 的別名：sc 是 Set-Content、tee 是 Tee-Object（Bash 的 sc 是服務管理，不算）
+_CONTENT_WRITE_ALIAS = re.compile(_COMMAND_START + r"(sc|tee)(?=\s)([^;|\n]*)", re.IGNORECASE)
+# Bash 的 tee 沒加 -a 會覆寫每個目標檔案
+_BASH_TEE = re.compile(_COMMAND_START + r"tee(?=\s)([^;&|\n]*)")
 _TOKEN = re.compile(r"\"[^\"]*\"|'[^']*'|\S+")
 _PATH_PARAMS = {"-path", "-literalpath", "-lp", "-pspath", "-filepath"}
 # 後面要接一個值的參數；其餘以 - 開頭的當成開關
@@ -78,9 +83,22 @@ _VALUE_PARAMS = {
     "-exclude",
     "-credential",
     "-inputobject",
+    "-variable",
+    "-tosession",
+    "-fromsession",
 }
 # 加在後面或不覆寫既有檔案，不算覆蓋
 _SAFE_SWITCHES = {"-append", "-noclobber"}
+
+# 沒加 -Force／-f 也會覆蓋既有檔案的複製、移動。PowerShell 的 Move-Item 碰到既有檔案會報錯、
+# 不會覆寫，所以只算 Copy-Item 與它的別名；Bash（Git Bash）的 mv、cp 都會直接覆寫
+_PS_COPY = re.compile(
+    r"(?:\bCopy-Item\b|" + _COMMAND_START + r"(?:copy|cp|cpi)(?=\s))([^;|\n]*)", re.IGNORECASE
+)
+_BASH_COPY_MOVE = re.compile(_COMMAND_START + r"(?:mv|cp)(?=\s)([^;&|\n]*)")
+# 不覆蓋既有檔案（-n）或會逐一詢問（-i）
+_BASH_NO_CLOBBER = {"-n", "--no-clobber", "-i", "--interactive", "--update=none"}
+_WILDCARD = re.compile(r"[*?\[]")
 
 
 def _overwritten_files(command: str, cwd: Path) -> list[str]:
@@ -94,15 +112,29 @@ def _overwritten_files(command: str, cwd: Path) -> list[str]:
     return found
 
 
+def _resolve(target: str, cwd: Path) -> Path:
+    target = target.strip("\"'")
+    # Git Bash 的 /c/Users/... 寫法換成 C:/Users/...
+    drive = re.match(r"^/([a-zA-Z])(/|$)", target)
+    if drive and sys.platform == "win32":
+        target = f"{drive.group(1).upper()}:/{target[3:]}"
+    path = Path(target).expanduser()
+    return path if path.is_absolute() else cwd / path
+
+
 def _is_existing_file(target: str, cwd: Path) -> bool:
-    path = Path(target)
-    if not path.is_absolute():
-        path = cwd / path
     try:
-        return path.is_file()
-    except OSError:
+        return _resolve(target, cwd).is_file()
+    except (OSError, RuntimeError):
         # 路徑格式不合法（例如含萬用字元）時無法判斷，當成不是既有檔案
         return False
+
+
+def _is_unknown_target(target: str) -> bool:
+    """變數、運算式、萬用字元在執行前看不出目標。"""
+    return (
+        target.startswith("$") or "(" in target or "`" in target or bool(_WILDCARD.search(target))
+    )
 
 
 def _content_write_target(args: str) -> str | None:
@@ -137,21 +169,142 @@ def _content_write_target(args: str) -> str | None:
     return target
 
 
-def _content_overwrites(command: str, cwd: Path) -> tuple[list[str], list[str]]:
-    """回傳（會被覆寫的既有檔案, 執行前看不出是哪個檔案的目標）。"""
-    existing: list[str] = []
-    unknown: list[str] = []
-    for match in _CONTENT_WRITE.finditer(command):
-        target = _content_write_target(match.group(2))
-        if target is None:
+def _sort_target(target: str, cwd: Path, existing: list[str], unknown: list[str]) -> None:
+    """依目標放進「既有檔案」或「看不出目標」；新檔案兩邊都不放。"""
+    target = target.strip("\"'")
+    if target.lower() in _NULL_TARGETS:
+        return
+    # 看不出目標的寧可多問
+    if _is_unknown_target(target):
+        unknown.append(target)
+    elif _is_existing_file(target, cwd):
+        existing.append(target)
+
+
+def _content_overwrites(
+    tool_name: str, command: str, cwd: Path, existing: list[str], unknown: list[str]
+) -> None:
+    """Set-Content、Out-File、Tee-Object（PowerShell 另含 sc、tee 別名）與 Bash 的 tee。"""
+    if tool_name == "PowerShell":
+        args = [m.group(2) for m in _CONTENT_WRITE.finditer(command)]
+        args += [m.group(2) for m in _CONTENT_WRITE_ALIAS.finditer(command)]
+        for arg in args:
+            target = _content_write_target(arg)
+            if target is not None:
+                _sort_target(target, cwd, existing, unknown)
+        return
+    for match in _BASH_TEE.finditer(command):
+        tokens = _TOKEN.findall(match.group(1))
+        if any(t == "--append" or re.fullmatch(r"-[a-zA-Z]*a[a-zA-Z]*", t) for t in tokens):
             continue
-        target = target.strip("\"'")
-        # 變數、運算式、萬用字元在執行前看不出目標，寧可多問
-        if target.startswith("$") or "(" in target or "*" in target or "?" in target:
-            unknown.append(target)
-        elif _is_existing_file(target, cwd):
-            existing.append(target)
-    return existing, unknown
+        for token in tokens:
+            if not token.startswith("-"):
+                _sort_target(token, cwd, existing, unknown)
+
+
+def _copy_into(
+    sources: list[str], dest: str, cwd: Path, existing: list[str], unknown: list[str]
+) -> None:
+    """複製或移動 sources 到 dest：目標檔案已存在就算覆蓋。"""
+    dest = dest.strip("\"'")
+    if _is_unknown_target(dest):
+        unknown.append(dest)
+        return
+    try:
+        dest_path = _resolve(dest, cwd)
+        is_dir = dest_path.is_dir() or dest.endswith(("/", "\\"))
+    except (OSError, RuntimeError):
+        return
+    if not is_dir:
+        if len(sources) == 1:
+            _sort_target(dest, cwd, existing, unknown)
+        return
+    for source in sources:
+        source = source.strip("\"'")
+        if source.startswith("$") or "(" in source or "`" in source:
+            unknown.append(source)
+            continue
+        if _WILDCARD.search(source):
+            # 萬用字元在這裡展開，看資料夾裡有沒有同名檔案
+            names = [Path(p).name for p in glob.glob(str(_resolve(source, cwd)))]
+        else:
+            names = [Path(source).name]
+        for name in names:
+            if name and (dest_path / name).is_file():
+                existing.append(str(Path(dest) / name))
+
+
+def _ps_copy_args(args: str) -> tuple[list[str], str | None]:
+    """Copy-Item 的（來源, 目的地）：第一個位置參數是 -Path、第二個是 -Destination。"""
+    tokens = _TOKEN.findall(args)
+    sources: list[str] = []
+    dest = None
+    positional: list[str] = []
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        name, colon, value = token.partition(":") if token.startswith("-") else (token, "", "")
+        name = name.lower()
+        if name.startswith("-"):
+            if not colon and (
+                name in _PATH_PARAMS or name in _VALUE_PARAMS or name == "-destination"
+            ):
+                value = tokens[i + 1] if i + 1 < len(tokens) else ""
+                i += 1
+            if name in _PATH_PARAMS:
+                sources += value.split(",")
+            elif name == "-destination":
+                dest = value
+        else:
+            positional.append(token)
+        i += 1
+    if not sources and positional:
+        sources = positional.pop(0).split(",")
+    if dest is None and positional:
+        dest = positional[0]
+    return [s for s in sources if s], dest
+
+
+def _bash_copy_args(args: str) -> tuple[list[str], str | None]:
+    """mv、cp 的（來源, 目的地）；-n、-i 這類不會直接覆蓋的回傳空來源。"""
+    tokens = _TOKEN.findall(args)
+    paths: list[str] = []
+    dest = None
+    options_done = False
+    i = 0
+    while i < len(tokens):
+        token = tokens[i]
+        if options_done or not token.startswith("-") or token == "-":
+            paths.append(token)
+        elif token == "--":
+            options_done = True
+        elif token in _BASH_NO_CLOBBER or re.fullmatch(r"-[a-zA-Z]*[ni][a-zA-Z]*", token):
+            return [], None
+        elif token.startswith("--target-directory="):
+            dest = token.partition("=")[2]
+        elif token in ("-t", "-S"):
+            if token == "-t" and i + 1 < len(tokens):
+                dest = tokens[i + 1]
+            i += 1
+        i += 1
+    if dest is not None:
+        return paths, dest
+    if len(paths) < 2:
+        return [], None
+    return paths[:-1], paths[-1]
+
+
+def _copy_overwrites(
+    tool_name: str, command: str, cwd: Path, existing: list[str], unknown: list[str]
+) -> None:
+    """沒加 -Force／-f 的複製、移動蓋到既有檔案。"""
+    if tool_name == "PowerShell":
+        parsed = [_ps_copy_args(m.group(1)) for m in _PS_COPY.finditer(command)]
+    else:
+        parsed = [_bash_copy_args(m.group(1)) for m in _BASH_COPY_MOVE.finditer(command)]
+    for sources, dest in parsed:
+        if sources and dest:
+            _copy_into(sources, dest, cwd, existing, unknown)
 
 
 def check_write(file_path: str, cwd: Path) -> str | None:
@@ -173,7 +326,10 @@ def check(tool_name: str, command: str, cwd: Path) -> str | None:
     for pattern, label in _OVERWRITE_PATTERNS:
         if pattern.search(command):
             return f"這個指令可能覆蓋既有檔案（{label}），JARVIS 要先問過使用者"
-    existing, unknown = _content_overwrites(command, cwd)
+    existing: list[str] = []
+    unknown: list[str] = []
+    _content_overwrites(tool_name, command, cwd, existing, unknown)
+    _copy_overwrites(tool_name, command, cwd, existing, unknown)
     files = _overwritten_files(command, cwd) + existing
     if files:
         return f"這個指令會覆寫既有檔案（{', '.join(files)}），JARVIS 要先問過使用者"

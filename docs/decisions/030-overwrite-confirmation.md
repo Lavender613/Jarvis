@@ -40,6 +40,27 @@
 
 ## 影響
 
-- 007「沒有涵蓋的情況」中，Write 與 `Set-Content`／`Out-File` 這兩項已補上，確認畫面顯示原因這一項也已補上。仍未涵蓋：`mv`／`cp` 沒加 `-f` 但目標已存在、`Tee-Object`、PowerShell 5.1 的 `sc` 別名（也是 `Set-Content`）、用腳本檔間接刪除或覆寫。
+- 007「沒有涵蓋的情況」中，Write 與 `Set-Content`／`Out-File` 這兩項已補上，確認畫面顯示原因這一項也已補上。`mv`／`cp` 沒加 `-f`、`Tee-Object`、`sc` 別名已在 2026-12-09 補上（見下方「補強」）。仍未涵蓋：用腳本檔間接刪除或覆寫；資料夾整個複製到已有同名資料夾（`cp -r`、`Copy-Item -Recurse`）時裡面被蓋掉的檔案。
 - 視窗卡片要重新 `npm run tauri build` 並重裝才看得到原因；Python 端不用重 build。
 - 外殼與 Python 的協定（026）：`permission_request` 新增選填欄位 `reason`。
+
+## 補強（2026-12-09）
+
+先在 PowerShell 5.1 與 Git Bash 實測：`Copy-Item`（含 `cp`、`copy`、`cpi` 別名）沒加 `-Force` 也會覆寫既有檔案，複製到資料夾時同名檔也會被蓋；`Move-Item`（含 `mv`、`move`、`mi`）碰到既有檔案會報錯、不覆寫；`Tee-Object` 會整份覆寫；5.1 的 `sc` 是 `Set-Content`；Git Bash 的 `mv`、`cp`、`tee` 都會直接覆寫。
+
+- **`Tee-Object`**：和 `Set-Content`／`Out-File` 共用參數解析，`-Append` 不問、`-Variable` 沒有檔案不問。
+- **PowerShell 的 `sc`、`tee` 別名**：只在 PowerShell 工具、出現在指令開頭（含 `;`、`|` 之後）時算；`sc.exe` 與 Bash 的 `sc`（服務管理）不算。
+- **Bash 的 `tee`**：沒加 `-a` 時，每個目標是既有檔案就問。
+- **沒加 `-Force`／`-f` 的複製、移動**：PowerShell 只看 `Copy-Item` 與別名，Bash 看 `mv`、`cp`。目的地是既有檔案，或是資料夾而裡面已有同名檔（來源有萬用字元時先展開比對）就問；目的地或來源是變數、運算式時看不出目標，一律問。Bash 加 `-n`、`-i` 的不問。
+- Git Bash 的 `/c/Users/...` 路徑換成 `C:/Users/...` 再判斷是否存在（原本 `>` 導向用這種路徑也看不出來）。
+
+實測（Claude Code 2.1.340，auto mode，測試資料夾 `C:\Users\User\jarvis-autotest\guard031`，一律拒絕）：
+
+| 情況 | 結果 |
+| --- | --- |
+| PowerShell `Get-Date \| Tee-Object tee.txt`（既有檔案） | 詢問，原因寫出 `tee.txt`；拒絕後內容保留 |
+| Bash `cp cp-src.txt cp-dst.txt`（既有檔案） | 詢問，原因寫出 `cp-dst.txt`；拒絕後內容保留 |
+| PowerShell `sc sc.txt 'new'`（既有檔案） | 詢問，原因寫出 `sc.txt`；拒絕後內容保留 |
+| Bash `cp cp-src.txt cp-new.txt`（新檔） | 沒有詢問，檔案建立 |
+
+沒有特別說明時，Claude Code 會先檢查檔案存在、口頭問過才動手，不會執行到 hook；實測時在提示裡說「已知會覆蓋、直接執行」才走到 hook。
