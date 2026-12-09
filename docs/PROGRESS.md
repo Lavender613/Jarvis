@@ -156,6 +156,9 @@ JARVIS 實際常駐的是另一台電腦（顯卡 RTX 5070 Ti），不是目前�
 - 匯出全部記憶（見 021、025）：使用者認為目前不需要，已從 PLAN 拿掉；要做時可做成 `list_memories` 之外的指令或檔案匯出。
 - 桌面外殼圖示（見 025）：目前是 Tauri 範本預設圖示，換成 JARVIS 自己的（`npm run tauri icon <png>`）。
 - 智慧家居（Home Assistant，見 019）：已從 Phase 4 移出。要做時需要常駐的 Home Assistant 主機和可連網控制的家電（智慧插座、燈泡；Zigbee 要接收器、舊家電要紅外線遙控器），MCP 有現成 server。
+  - 先從房間電燈小規模試（2026-12-09 討論，使用者有興趣玩）：買一顆智慧燈泡（先確認燈座規格，例如 E27；搜「Matter 智慧燈泡」「Wi-Fi 智慧燈泡」），選 Home Assistant 官網 Integrations 有支援、可區網控制、不需另買 Hub 的款式；Home Assistant 先裝在現有電腦（Docker 或虛擬機）試，確定長期用再買常駐小主機。
+  - 步驟：品牌 App 或 Matter 配對連上 Wi-Fi（多半只支援 2.4GHz）→ Home Assistant 加整合、出現 `light.xxx` 實體 → 網頁介面測開關 → JARVIS 接 Home Assistant MCP server（存取權杖放 `.env`）。
+  - 注意：牆上開關要保持開著；Home Assistant 所在電腦睡眠時無法控制。吸頂燈換不了燈泡時，改用紅外線／RF 萬用遙控或智慧開關（動牆內配線請水電師傅）。
 - 畫面操作（點按其他程式、操作瀏覽器）：不事先規劃，實作過程中遇到再評估做法（見 003）。
 - 語音權限確認（Phase 2）：目前終端機直接印 Claude Code 的原始請求、要打 y／n，語音時聽不懂也無法輸入。設計方向：
   - 說：用 Claude Code 產生的「說明」欄位轉成一句中文口語，講清楚後果；細節（例如要刪的檔案清單）放螢幕，語音只講數量與大小。
