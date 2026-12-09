@@ -21,7 +21,7 @@
   - WebFetch、WebSearch：搜尋（011）。
 - 清單放在 `.env` 的 `JARVIS_CLAUDE_TOOLS`（`config.py` 的 `claude_tools`），程式只給預設值。之後要開某個工具，改 `.env` 再重啟 JARVIS 即可，不用改程式。填 `default` 會回到全部。
 - 這個設定不放進 `settings_io` 的白名單：設定頁和 `update_setting` 都改不到，避免模型替自己開工具。
-- `--disallowedTools Skill Agent` 保留。白名單改成 `default` 時，這兩個仍然停用。
+- `--disallowedTools Skill Agent` 保留。白名單改成 `default` 時，這兩個仍然停用。（2026-12-09 起只保留 `Agent`，`Skill` 加進預設白名單，見 031。）
 
 ## 實測（2026-12-08，Claude Code 2.1.339）
 

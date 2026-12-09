@@ -63,7 +63,6 @@ STREAM_ARGS = [
     "--setting-sources",
     "user,local",
     "--disallowedTools",
-    "Skill",
     "Agent",
 ]
 
@@ -88,18 +87,23 @@ def mcp_config() -> dict[str, Any]:
     repo_root = Path(__file__).resolve().parents[2]
     # MCP server 的工作資料夾是家目錄、讀不到 repo 的 .env，資料夾要用絕對路徑傳給它，
     # 提醒才會和主程式寫在同一個資料庫（決定紀錄 010）
-    data_dir = get_settings().data_dir.resolve()
+    settings = get_settings()
+    data_dir = settings.data_dir.resolve()
+    env = {
+        "PYTHONPATH": str(repo_root),
+        "PYTHONUTF8": "1",
+        "JARVIS_DATA_DIR": str(data_dir),
+    }
+    # save_skill 要寫進 Claude Code 讀 skill 的資料夾（決定紀錄 031）
+    if settings.claude_config_dir is not None:
+        env["JARVIS_CLAUDE_CONFIG_DIR"] = str(settings.claude_config_dir.resolve())
     return {
         "mcpServers": {
             SERVER_NAME: {
                 "type": "stdio",
                 "command": sys.executable,
                 "args": ["-m", "jarvis.tools.server"],
-                "env": {
-                    "PYTHONPATH": str(repo_root),
-                    "PYTHONUTF8": "1",
-                    "JARVIS_DATA_DIR": str(data_dir),
-                },
+                "env": env,
             }
         }
     }
@@ -124,7 +128,8 @@ def claude_settings() -> dict[str, Any]:
         ],
     }
     # confirm 等級的 JARVIS 工具一律先問使用者，不靠模型自己記得問
-    settings["permissions"] = {"ask": [f"mcp__{SERVER_NAME}__forget"]}
+    confirm_tools = ("forget", "save_skill", "delete_skill")
+    settings["permissions"] = {"ask": [f"mcp__{SERVER_NAME}__{name}" for name in confirm_tools]}
     return settings
 
 

@@ -225,7 +225,9 @@ def test_default_command_isolates_synced_components(monkeypatch: pytest.MonkeyPa
     assert settings["disableClaudeAiConnectors"] is True
     assert command[command.index("--setting-sources") + 1] == "user,local"
     i = command.index("--disallowedTools")
-    assert command[i + 1 : i + 3] == ["Skill", "Agent"]
+    assert command[i + 1] == "Agent"
+    # JARVIS 記下的做法要靠 Skill 載入（決定紀錄 031）
+    assert "Skill" not in command[i + 1 : command.index("--settings")]
     # 權限模式接在後面，不會被 --disallowedTools 當成要停用的工具
     assert command[command.index("--permission-mode") + 1] == "auto"
 
@@ -237,6 +239,7 @@ def test_default_command_limits_builtin_tools(monkeypatch: pytest.MonkeyPatch) -
     assert "Bash" in tools
     assert "AskUserQuestion" in tools
     assert "CronCreate" not in tools
+    assert "Skill" in tools
     # --tools 可接多個值，後面要緊接其他參數
     assert command[command.index("--tools") + 2].startswith("--")
 
@@ -412,7 +415,11 @@ def test_memory_context_reads_store(tmp_path: Path) -> None:
 
 def test_settings_ask_before_forget_and_disable_auto_memory() -> None:
     settings = claude_settings()
-    assert settings["permissions"]["ask"] == ["mcp__jarvis__forget"]
+    assert settings["permissions"]["ask"] == [
+        "mcp__jarvis__forget",
+        "mcp__jarvis__save_skill",
+        "mcp__jarvis__delete_skill",
+    ]
     assert settings["autoMemoryEnabled"] is False
 
 
@@ -617,3 +624,16 @@ def test_mcp_config_passes_absolute_data_dir() -> None:
     # MCP server 的工作資料夾是家目錄，要拿到絕對路徑才會和主程式用同一個資料庫
     env = mcp_config()["mcpServers"]["jarvis"]["env"]
     assert Path(env["JARVIS_DATA_DIR"]).is_absolute()
+
+
+def test_mcp_config_passes_claude_config_dir(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # save_skill 要寫進常駐 Claude Code 讀 skill 的資料夾（決定紀錄 031）
+    monkeypatch.setenv("JARVIS_CLAUDE_CONFIG_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        env = mcp_config()["mcpServers"]["jarvis"]["env"]
+    finally:
+        get_settings.cache_clear()
+    assert Path(env["JARVIS_CLAUDE_CONFIG_DIR"]) == tmp_path.resolve()

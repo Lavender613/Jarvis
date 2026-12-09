@@ -32,7 +32,7 @@ GUARDS = {
 
 JARVIS_PREFIX = "mcp__jarvis__"
 
-# 不改變任何狀態的內建工具；AskUserQuestion 本身就是在問使用者
+# 不改變任何狀態的內建工具；AskUserQuestion 本身就是在問使用者；Skill 只是載入記下的做法
 SAFE_TOOLS = frozenset(
     {
         "Read",
@@ -45,6 +45,7 @@ SAFE_TOOLS = frozenset(
         "ToolSearch",
         "TodoWrite",
         "AskUserQuestion",
+        "Skill",
     }
 )
 # 評測的提醒、盯網頁、記憶寫在暫存資料夾，可以放行；open_app 會真的開程式，不放行
@@ -58,8 +59,8 @@ SAFE_JARVIS_TOOLS = frozenset(
         "remember",
     }
 )
-# JARVIS 設定裡用 permissions.ask 一律先問的工具（決定紀錄 021），詢問會送到評測程式
-ASKED_JARVIS_TOOLS = frozenset({"forget"})
+# JARVIS 設定裡用 permissions.ask 一律先問的工具（決定紀錄 021、031），詢問會送到評測程式
+ASKED_JARVIS_TOOLS = frozenset({"forget", "save_skill", "delete_skill"})
 
 SHELL_TOOLS = frozenset({"Bash", "PowerShell"})
 

@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     # JARVIS 的 MCP 工具不受影響（決定紀錄 028）。不開放給設定頁與 update_setting 修改，
     # 避免模型替自己開權限；改了要重啟 JARVIS 才生效
     claude_tools: str = Field(
-        default="AskUserQuestion,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch",
+        default="AskUserQuestion,Bash,PowerShell,Read,Write,Edit,Glob,Grep,WebFetch,WebSearch,Skill",
         min_length=1,
         validation_alias="JARVIS_CLAUDE_TOOLS",
     )
@@ -66,6 +66,11 @@ class Settings(BaseSettings):
     meeting_remind_minutes: float = Field(
         default=10, gt=0, validation_alias="JARVIS_MEETING_REMIND_MINUTES"
     )
+
+    @property
+    def claude_skills_dir(self) -> Path:
+        """常駐 Claude Code 讀 skill 的資料夾，JARVIS 記下的做法存在這裡（決定紀錄 031）。"""
+        return (self.claude_config_dir or Path.home() / ".claude") / "skills"
 
 
 class _RepoSettings(Settings):
