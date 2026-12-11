@@ -60,7 +60,7 @@
 | 語音轉文字（見 034） | faster-whisper（本機，候選 Breeze ASR 25） | — （不用雲端，聲音不出電腦） |
 | 大腦（見 003） | 常駐 Claude Code（訂閱） | Claude API（Phase 2 評估前台時再決定） |
 | 工具整合（見 003） | Claude Code 內建工具（shell、檔案、網頁）＋ MCP | 自寫 function calling |
-| 文字轉語音（見 034） | 本機模型複製指定聲音（BreezyVoice、CosyVoice 2、GPT-SoVITS 實驗後選） | Azure TTS 預設聲音（edge-tts） |
+| 文字轉語音（見 036） | GPT-SoVITS（本機，用錄音訓練指定聲音） | BreezyVoice、CosyVoice 2；最後退路 Azure TTS 預設聲音（edge-tts） |
 | 記憶（見 021） | SQLite（記憶多了再加 sqlite-vec） | Chroma |
 | 桌面 UI | Tauri | Electron |
 
